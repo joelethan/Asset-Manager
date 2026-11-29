@@ -1,5 +1,3 @@
-import { useProfile } from "@/context/ProfileContext";
-import { Button } from "@/components/ui/button";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -10,13 +8,18 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Mail, RotateCcw, CheckCircle2, AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useProfile } from "@/context/ProfileContext";
+import { useQuery } from "@tanstack/react-query";
+import { AlertCircle, CheckCircle2, Loader2, Mail, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AppLayout } from "../components/layout/AppLayout";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { StaffTab } from "../components/users/StaffTab";
 import { adminApi } from "../lib/api";
+import { fetchJson, REFRESH_ON_OPEN } from "../lib/fetch-json";
 
 interface SystemUser {
     id: string;
@@ -31,11 +34,7 @@ interface SystemUser {
 export default function SystemUsers() {
     const { profile } = useProfile();
     const userRole = profile?.role;
-    const [activeTab, setActiveTab] = useState("schoolAdmins");
-    const [schoolAdmins, setSchoolAdmins] = useState<SystemUser[]>([]);
-    const [superAdmins, setSuperAdmins] = useState<SystemUser[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [activeTab, setActiveTab] = useState("staff");
     const [search, setSearch] = useState("");
     const [resettingUserId, setResettingUserId] = useState<string | null>(null);
     const [pendingResetUser, setPendingResetUser] = useState<SystemUser | null>(null);
@@ -84,25 +83,26 @@ export default function SystemUsers() {
         }
     };
 
-    useEffect(() => {
-        setLoading(true);
-        setError(null);
-        const promises = [adminApi.listSchoolAdmins()];
-        if (userRole === "SUPER_ADMIN") {
-            promises.push(adminApi.listSuperAdmins());
-        }
-        Promise.all(promises)
-            .then(async (responses) => {
-                const schoolData = await responses[0].json();
-                setSchoolAdmins(schoolData);
-                if (userRole === "SUPER_ADMIN" && responses[1]) {
-                    const superData = await responses[1].json();
-                    setSuperAdmins(superData);
-                }
-            })
-            .catch(() => setError("Failed to load system users."))
-            .finally(() => setLoading(false));
-    }, [userRole]);
+    // Each list is fetched only when its tab is open (the Staff tab fetches its own
+    // list when mounted). Cached data shows instantly and is refreshed in the background
+    // each time the tab is opened again.
+    const schoolAdminsQuery = useQuery({
+        queryKey: ["system-users", "school-admins", profile?.id],
+        queryFn: () => fetchJson<SystemUser[]>(adminApi.listSchoolAdmins()),
+        enabled: !!profile && activeTab === "schoolAdmins",
+        ...REFRESH_ON_OPEN,
+    });
+    const superAdminsQuery = useQuery({
+        queryKey: ["system-users", "super-admins", profile?.id],
+        queryFn: () => fetchJson<SystemUser[]>(adminApi.listSuperAdmins()),
+        enabled: userRole === "SUPER_ADMIN" && activeTab === "superAdmins",
+        ...REFRESH_ON_OPEN,
+    });
+    const schoolAdmins = schoolAdminsQuery.data ?? [];
+    const superAdmins = superAdminsQuery.data ?? [];
+    const loading = schoolAdminsQuery.isLoading || superAdminsQuery.isLoading;
+    const error = schoolAdminsQuery.isError || superAdminsQuery.isError ? "Failed to load system users." : null;
+    const refreshing = schoolAdminsQuery.isFetching || superAdminsQuery.isFetching;
 
     const filteredSchoolAdmins = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -123,16 +123,15 @@ export default function SystemUsers() {
     return (
         <AppLayout
             title="System Users"
-            description="Manage School Admins and Super Admins."
+            description="Manage your school's staff (admins, teachers, bursars)."
             breadcrumbs={[{ label: "System Users" }]}
         >
             {statusMessage && (
                 <div
-                    className={`mb-4 flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${
-                        statusMessage.type === "success"
+                    className={`mb-4 flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${statusMessage.type === "success"
                             ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                             : "border-red-200 bg-red-50 text-red-800"
-                    }`}
+                        }`}
                     role="status"
                     aria-live="polite"
                 >
@@ -145,13 +144,22 @@ export default function SystemUsers() {
                 </div>
             )}
 
+            {refreshing && !loading && (
+                <p className="mb-2 flex items-center gap-2 text-xs text-slate-500" aria-live="polite">
+                    <Loader2 className="h-3 w-3 animate-spin" /> Refreshing…
+                </p>
+            )}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                <TabsList className={`grid w-full border-b ${userRole === "SUPER_ADMIN" ? "grid-cols-2" : "grid-cols-1"}`}>
+                <TabsList className={`grid w-full border-b ${userRole === "SUPER_ADMIN" ? "grid-cols-3" : "grid-cols-2"}`}>
+                    <TabsTrigger value="staff">Staff</TabsTrigger>
                     <TabsTrigger value="schoolAdmins">School Admins</TabsTrigger>
                     {userRole === "SUPER_ADMIN" && (
                         <TabsTrigger value="superAdmins">Super Admins</TabsTrigger>
                     )}
                 </TabsList>
+                <TabsContent value="staff">
+                    <StaffTab onStatus={setStatusMessage} />
+                </TabsContent>
                 <TabsContent value="schoolAdmins">
                     <Card className="border-slate-200">
                         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

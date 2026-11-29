@@ -255,6 +255,19 @@ export const adminApi = {
     apiClient.post(`/users/${userId}/reset-password`, {}),
 };
 
+// Users of the current school (school is taken from the logged-in user's token)
+export const usersApi = {
+  list: () => apiClient.get("/users"),
+  create: (data: {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    role: string;
+    phone?: string;
+  }) => apiClient.post("/users", data),
+};
+
 export const reportCardsApi = {
   // Generate report cards (single, multiple, or classroom)
   generate: (schoolId: string, data: {

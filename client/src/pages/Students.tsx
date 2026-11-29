@@ -1,3 +1,5 @@
+import { useProfile } from "@/context/ProfileContext";
+import { canManageSchoolSetup } from "@/lib/roles";
 import { AppLayout } from "@/components/layout/AppLayout";
 import StudentsTable from "@/components/StudentsTable";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -96,6 +98,9 @@ interface AssessmentFormData {
 }
 
 export default function Students() {
+  const { profile } = useProfile();
+  // Teachers and bursars can view students but not upload or enrol them
+  const canManage = canManageSchoolSetup(profile?.role);
   const { toast } = useToast();
   const { selectedTenant } = useTenant();
   const { structure, fetchStructure } = useStructure();
@@ -591,10 +596,10 @@ export default function Students() {
       breadcrumbs={[{ label: "Students" }]}
     >
       <Tabs value={activeStudentTab} onValueChange={setActiveStudentTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-4 border-b">
+        <TabsList className={`grid w-full border-b ${canManage ? "grid-cols-4" : "grid-cols-3"}`}>
           <TabsTrigger value="students">Student Directory</TabsTrigger>
           {/* <TabsTrigger value="create">Create Student</TabsTrigger> */}
-          <TabsTrigger value="student-uploads">Student Uploads</TabsTrigger>
+          {canManage && <TabsTrigger value="student-uploads">Student Uploads</TabsTrigger>}
           <TabsTrigger value="student-enrollments">Student Enrollments</TabsTrigger>
           <TabsTrigger value="view-student">Student Details</TabsTrigger>
           {/* <TabsTrigger value="assessments-view">Assessments</TabsTrigger>
@@ -607,7 +612,7 @@ export default function Students() {
 
         {/* Students Directory Tab */}
         <TabsContent value="students" className="space-y-4">
-          {selectedStudents.length > 0 && (
+          {canManage && selectedStudents.length > 0 && (
             <Card className="border-blue-200 bg-blue-50">
               <CardContent className="py-3">
                 <div className="flex items-center justify-between gap-4">
@@ -666,7 +671,7 @@ export default function Students() {
                 <div className="flex flex-col items-center justify-center min-h-[300px] text-center">
                   <AlertCircle className="h-8 w-8 text-slate-400 mb-4" />
                   <h3 className="text-lg font-semibold text-slate-900">No students yet</h3>
-                  <p className="text-slate-500 max-w-sm mt-2">Create your first student to get started.</p>
+                  <p className="text-slate-500 max-w-sm mt-2">{canManage ? "Create your first student to get started." : "Your school admin hasn't added any students yet."}</p>
                 </div>
               </CardContent>
             </Card>
@@ -676,6 +681,7 @@ export default function Students() {
               onRefresh={refetchStudents}
               onSelectionChange={(students) => setSelectedStudents(students as any)}
               selectedIds={selectedStudents.map((s: Student) => s.id)}
+              canEdit={canManage}
             />
           )}
         </TabsContent>

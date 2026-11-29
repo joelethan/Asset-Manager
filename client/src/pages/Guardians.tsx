@@ -1,3 +1,5 @@
+import { useProfile } from "@/context/ProfileContext";
+import { canManageSchoolSetup } from "@/lib/roles";
 import SubmitButton from "@/components/common/SubmitButton";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,6 +65,9 @@ interface MessageFormData {
 }
 
 export default function Guardians() {
+    const { profile } = useProfile();
+    // Teachers and bursars can view guardians but not edit or message them
+    const canManage = canManageSchoolSetup(profile?.role);
     const { selectedTenant } = useTenant();
     const schoolId = selectedTenant?.id;
     const { data: students, isLoading: studentsLoading } = useStudents(schoolId);
@@ -317,10 +322,10 @@ export default function Guardians() {
             breadcrumbs={[{ label: "Guardians" }]}
         >
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                <TabsList className="grid w-full grid-cols-2 border-b">
+                <TabsList className={`grid w-full border-b ${canManage ? "grid-cols-2" : "grid-cols-1"}`}>
                     {/* <TabsTrigger value="create">Create Guardian</TabsTrigger> */}
                     <TabsTrigger value="guardians">Guardians List</TabsTrigger>
-                    <TabsTrigger value="messages">Guardian Messages</TabsTrigger>
+                    {canManage && <TabsTrigger value="messages">Guardian Messages</TabsTrigger>}
                 </TabsList>
 
                 <TabsContent value="create">
@@ -492,7 +497,7 @@ export default function Guardians() {
                                                                     {sg.is_primary && (
                                                                         <span className="ml-2 px-2 py-0.5 rounded bg-green-100 text-green-700 text-xs font-semibold border border-green-300">Primary</span>
                                                                     )}
-                                                                    {!sg.is_primary && (
+                                                                    {canManage && !sg.is_primary && (
                                                                         <button
                                                                             className="ml-2 px-2 py-0.5 rounded bg-blue-100 text-blue-700 text-xs font-semibold border border-blue-300 hover:bg-blue-200 disabled:opacity-50 disabled:cursor-not-allowed"
                                                                             onClick={() => handleSetPrimary(sg.student?.id, g.id)}
@@ -507,6 +512,7 @@ export default function Guardians() {
                                                         </ul>
                                                     </td>
                                                     <td className="px-3 py-2 text-right">
+                                                        {canManage && (<>
                                                         <button
                                                             className="inline-flex items-center p-1 text-blue-600 hover:text-blue-800"
                                                             onClick={() => handleEditGuardian(g)}
@@ -521,6 +527,7 @@ export default function Guardians() {
                                                         >
                                                             <Trash2 className="h-4 w-4" />
                                                         </button>
+                                                        </>)}
                                                     </td>
                                                 </tr>
                                             ))
