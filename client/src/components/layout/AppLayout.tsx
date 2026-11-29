@@ -54,7 +54,8 @@ import {
   Users,
   PieChart,
   Receipt,
-  Wallet
+  Wallet,
+  Trash2
 } from "lucide-react";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -81,6 +82,7 @@ const allNavigation = [
   { name: "Fee Setup", href: "/billing/setup", icon: Wallet },
   // { name: "Report Cards", href: "/report-cards", icon: FileText },
   { name: "System Users", href: "/system-users", icon: Users },
+  { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];

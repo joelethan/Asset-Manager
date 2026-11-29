@@ -5,11 +5,19 @@
  */
 export type AppRole = "SUPER_ADMIN" | "SCHOOL_ADMIN" | "TEACHER" | "BURSAR" | "PARENT" | "STUDENT";
 
-export const STAFF_ROLE_OPTIONS: { value: AppRole; label: string; description: string }[] = [
+export type RoleOption = { value: AppRole; label: string; description: string };
+
+/** Roles added from System Users → Staff. School admins are added from their own tab. */
+export const STAFF_ROLE_OPTIONS: RoleOption[] = [
   { value: "TEACHER", label: "Teacher", description: "Subjects, assessments, marks, results and report cards" },
   { value: "BURSAR", label: "Bursar", description: "Fees, invoices, payments and billing reports" },
-  { value: "SCHOOL_ADMIN", label: "School Admin", description: "Full access to the school" },
 ];
+
+export const SCHOOL_ADMIN_OPTION: RoleOption = {
+  value: "SCHOOL_ADMIN",
+  label: "School Admin",
+  description: "Full access to the school",
+};
 
 export const roleLabel = (role?: string | null) =>
   ({
@@ -39,6 +47,7 @@ const ROUTE_ROLES: [string, AppRole[]][] = [
   ["/report-cards", ACADEMIC],
   ["/billing", FINANCE],
   ["/system-users", ADMIN],
+  ["/deleted-accounts", ["SUPER_ADMIN"]],
   ["/settings", ADMIN],
   ["/schools-create", ADMIN],
 ];

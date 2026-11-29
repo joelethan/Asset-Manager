@@ -10,15 +10,17 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useProfile } from "@/context/ProfileContext";
-import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Loader2, Mail, RotateCcw } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, CheckCircle2, Loader2, Mail, RotateCcw, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AppLayout } from "../components/layout/AppLayout";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { StaffTab } from "../components/users/StaffTab";
-import { adminApi } from "../lib/api";
+import { AddUserDialog } from "../components/users/AddUserDialog";
+import { adminApi, usersApi } from "../lib/api";
+import { SCHOOL_ADMIN_OPTION } from "../lib/roles";
 import { fetchJson, REFRESH_ON_OPEN } from "../lib/fetch-json";
 
 interface SystemUser {
@@ -104,6 +106,39 @@ export default function SystemUsers() {
     const error = schoolAdminsQuery.isError || superAdminsQuery.isError ? "Failed to load system users." : null;
     const refreshing = schoolAdminsQuery.isFetching || superAdminsQuery.isFetching;
 
+    // School admins add and remove other admins of their school here (support adds the
+    // first admin when a school is created). You can't remove yourself or the last admin.
+    const queryClient = useQueryClient();
+    const isSchoolAdmin = userRole === "SCHOOL_ADMIN";
+    const [addAdminOpen, setAddAdminOpen] = useState(false);
+    const [pendingRemoveAdmin, setPendingRemoveAdmin] = useState<SystemUser | null>(null);
+    const [removingAdmin, setRemovingAdmin] = useState(false);
+    const reloadAdmins = () => queryClient.invalidateQueries({ queryKey: ["system-users", "school-admins"] });
+    const activeAdminCount = schoolAdmins.filter((u) => u.isActive).length;
+    const removeAdminBlockedReason = (u: SystemUser) =>
+        u.id === profile?.id
+            ? "You can't remove yourself"
+            : activeAdminCount <= 1
+                ? "Add another admin before removing the last one"
+                : null;
+    const confirmRemoveAdmin = async () => {
+        if (!pendingRemoveAdmin) return;
+        const u = pendingRemoveAdmin;
+        setRemovingAdmin(true);
+        try {
+            const res = await usersApi.removeFromSchool(u.id);
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload?.message || "Unable to remove this admin.");
+            setStatusMessage({ type: "success", text: `${u.firstName} ${u.lastName} was removed from this school.` });
+            reloadAdmins();
+        } catch (err) {
+            setStatusMessage({ type: "error", text: err instanceof Error ? err.message : "Unable to remove this admin." });
+        } finally {
+            setRemovingAdmin(false);
+            setPendingRemoveAdmin(null);
+        }
+    };
+
     const filteredSchoolAdmins = useMemo(() => {
         const q = search.trim().toLowerCase();
         if (!q) return schoolAdmins;
@@ -144,11 +179,11 @@ export default function SystemUsers() {
                 </div>
             )}
 
-            {refreshing && !loading && (
+            {/* {refreshing && !loading && (
                 <p className="mb-2 flex items-center gap-2 text-xs text-slate-500" aria-live="polite">
                     <Loader2 className="h-3 w-3 animate-spin" /> Refreshing…
                 </p>
-            )}
+            )} */}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className={`grid w-full border-b ${userRole === "SUPER_ADMIN" ? "grid-cols-3" : "grid-cols-2"}`}>
                     <TabsTrigger value="staff">Staff</TabsTrigger>
@@ -169,6 +204,12 @@ export default function SystemUsers() {
                                 onChange={(e) => setSearch(e.target.value)}
                                 className="max-w-xs"
                             />
+                            {isSchoolAdmin && (
+                                <Button onClick={() => setAddAdminOpen(true)} className="inline-flex items-center gap-2">
+                                    <UserPlus className="h-4 w-4" />
+                                    Add school admin
+                                </Button>
+                            )}
                         </CardHeader>
                         <CardContent>
                             <div className="overflow-x-auto">
@@ -192,7 +233,7 @@ export default function SystemUsers() {
                                                     <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-20" /></td>
                                                     <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-20" /></td>
                                                     <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-28" /></td>
-                                                    {/* <td className="px-3 py-2 text-right"><div className="h-4 bg-gray-200 rounded w-16 ml-auto" /></td> */}
+                                                    <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-28 ml-auto" /></td>
                                                 </tr>
                                             ))
                                         ) : error ? (
@@ -219,7 +260,7 @@ export default function SystemUsers() {
                                                     <td className="px-3 py-2">{u.isActive ? "Active" : "Inactive"}</td>
                                                     <td className="px-3 py-2">{u.emailVerified ? "Yes" : "No"}</td>
                                                     <td className="px-3 py-2">{new Date(u.createdAt).toLocaleDateString()}</td>
-                                                    <td className="px-3 py-2 text-right">
+                                                    <td className="px-3 py-2 text-right space-x-2 whitespace-nowrap">
                                                         <Button
                                                             type="button"
                                                             variant="outline"
@@ -231,6 +272,19 @@ export default function SystemUsers() {
                                                             <Mail className="h-3.5 w-3.5" />
                                                             {resettingUserId === u.id ? "Sending..." : "Reset link"}
                                                         </Button>
+                                                        {isSchoolAdmin && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                className="text-red-600 hover:text-red-700"
+                                                                onClick={() => setPendingRemoveAdmin(u)}
+                                                                disabled={!!removeAdminBlockedReason(u)}
+                                                                title={removeAdminBlockedReason(u) ?? "Remove from this school"}
+                                                            >
+                                                                Remove
+                                                            </Button>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             ))
@@ -345,6 +399,34 @@ export default function SystemUsers() {
                         <AlertDialogCancel onClick={() => setPendingResetUser(null)}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={confirmTriggerReset}>
                             Send reset link
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+            <AddUserDialog
+                open={addAdminOpen}
+                onOpenChange={setAddAdminOpen}
+                title="Add school admin"
+                submitLabel="Add school admin"
+                roles={[SCHOOL_ADMIN_OPTION]}
+                onStatus={setStatusMessage}
+                onAdded={reloadAdmins}
+            />
+
+            <AlertDialog open={!!pendingRemoveAdmin} onOpenChange={(o) => { if (!o) setPendingRemoveAdmin(null); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Remove this admin from the school?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {pendingRemoveAdmin
+                                ? `${pendingRemoveAdmin.firstName} ${pendingRemoveAdmin.lastName} will lose access to this school straight away. Their Atom account and any other schools they work at are not affected.`
+                                : ""}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={removingAdmin}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmRemoveAdmin} disabled={removingAdmin} className="bg-red-600 hover:bg-red-700">
+                            {removingAdmin ? "Removing..." : "Remove"}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

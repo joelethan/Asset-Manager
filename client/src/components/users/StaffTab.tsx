@@ -1,24 +1,26 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { adminApi, usersApi } from "@/lib/api";
+import { adminApi, lifecycleApi, usersApi } from "@/lib/api";
+import { AddUserDialog } from "./AddUserDialog";
+import { ReasonDialog } from "./ReasonDialog";
 import { roleLabel, STAFF_ROLE_OPTIONS } from "@/lib/roles";
 import { UserPlus } from "lucide-react";
 import { useProfile } from "@/context/ProfileContext";
 import { fetchJson, REFRESH_ON_OPEN } from "@/lib/fetch-json";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 interface StaffUser {
   id: string;
@@ -32,20 +34,9 @@ interface StaffUser {
 
 const STAFF_ROLES = STAFF_ROLE_OPTIONS.map((r) => r.value as string);
 
-/** Random throwaway password; the new user sets their own via the emailed reset link. */
-function tempPassword() {
-  const bytes = new Uint8Array(18);
-  crypto.getRandomValues(bytes);
-  return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
-}
-
-const emptyForm = { firstName: "", lastName: "", email: "", phone: "", role: "TEACHER" };
-
 export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "error"; text: string }) => void }) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(emptyForm);
   const { profile } = useProfile();
   const queryClient = useQueryClient();
 
@@ -70,42 +61,6 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
     );
   }, [staff, search]);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await usersApi.create({
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
-        email: form.email.trim(),
-        role: form.role,
-        password: tempPassword(),
-        ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const msg = Array.isArray(payload?.message) ? payload.message.join(", ") : payload?.message;
-        throw new Error(msg || "Unable to add staff member.");
-      }
-
-      // Email the new user a link to choose their own password
-      const reset = await adminApi.triggerUserPasswordReset(payload.id);
-      onStatus({
-        type: reset.ok ? "success" : "error",
-        text: reset.ok
-          ? `${form.firstName} was added as ${roleLabel(form.role)}. We've emailed them a link to set their password.`
-          : `${form.firstName} was added, but the set-password email failed. Use "Reset link" to resend it.`,
-      });
-      setOpen(false);
-      setForm(emptyForm);
-      load();
-    } catch (err) {
-      onStatus({ type: "error", text: err instanceof Error ? err.message : "Unable to add staff member." });
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const resend = async (u: StaffUser) => {
     const res = await adminApi.triggerUserPasswordReset(u.id);
     onStatus({
@@ -114,14 +69,52 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
     });
   };
 
-  const set = (k: keyof typeof emptyForm) => (e: { target: { value: string } }) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
+  // Remove from school (membership only). Not allowed for yourself or the school's last admin.
+  const [pendingRemove, setPendingRemove] = useState<StaffUser | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const removeBlockedReason = (u: StaffUser) => (u.id === profile?.id ? "You can't remove yourself" : null);
+
+  const confirmRemove = async () => {
+    if (!pendingRemove) return;
+    const u = pendingRemove;
+    setRemoving(true);
+    try {
+      const res = await usersApi.removeFromSchool(u.id);
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload?.message || "Unable to remove this person.");
+      onStatus({ type: "success", text: `${u.first_name} ${u.last_name} was removed from this school.` });
+      load();
+    } catch (err) {
+      onStatus({ type: "error", text: err instanceof Error ? err.message : "Unable to remove this person." });
+    } finally {
+      setRemoving(false);
+      setPendingRemove(null);
+    }
+  };
+
+  // Support only: delete the whole account (restorable for 6 months)
+  const isSupport = profile?.role === "SUPER_ADMIN";
+  const [pendingDelete, setPendingDelete] = useState<StaffUser | null>(null);
+  const confirmDelete = async ({ reason }: { reason: string }) => {
+    if (!pendingDelete) return;
+    const u = pendingDelete;
+    const res = await lifecycleApi.deleteUser(u.id, reason);
+    const payload = await res.json().catch(() => ({}));
+    onStatus({
+      type: res.ok ? "success" : "error",
+      text: res.ok ? payload?.message || "Account deleted." : payload?.message || "Unable to delete this account.",
+    });
+    if (res.ok) {
+      setPendingDelete(null);
+      load();
+    }
+  };
 
   return (
     <Card className="border-slate-200">
       <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <Input
-          placeholder="Search by name, email or role..."
+          placeholder="Search teachers and bursars..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
@@ -146,9 +139,16 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
             </thead>
             <tbody>
               {loading && staff.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-3 py-6 text-sm text-slate-500">Loading staff...</td>
-                </tr>
+                [...Array(6)].map((_, i) => (
+                  <tr key={i} className="border-t">
+                    <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-24" /></td>
+                    <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-32" /></td>
+                    <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-16" /></td>
+                    <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-20" /></td>
+                    <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-28" /></td>
+                    <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-28 ml-auto" /></td>
+                  </tr>
+                ))
               ) : error ? (
                 <tr>
                   <td colSpan={6} className="text-red-500 text-xs py-4">{error}</td>
@@ -167,10 +167,35 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
                     <td className="px-3 py-2"><Badge variant="secondary">{roleLabel(u.role)}</Badge></td>
                     <td className="px-3 py-2">{u.is_active ? "Active" : "Inactive"}</td>
                     <td className="px-3 py-2">{new Date(u.created_at).toLocaleDateString()}</td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-2 text-right space-x-2 whitespace-nowrap">
                       <Button type="button" variant="outline" size="sm" onClick={() => resend(u)}>
                         Reset link
                       </Button>
+                      {!isSupport && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="text-red-600 hover:text-red-700"
+                          onClick={() => setPendingRemove(u)}
+                          disabled={!!removeBlockedReason(u)}
+                          title={removeBlockedReason(u) ?? "Remove from this school"}
+                        >
+                          Remove
+                        </Button>
+                      )}
+                      {isSupport && u.id !== profile?.id && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="text-red-700 border-red-200 hover:bg-red-50"
+                          onClick={() => setPendingDelete(u)}
+                          title="Delete the whole account (support only)"
+                        >
+                          Delete account
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -180,62 +205,44 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
         </div>
       </CardContent>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <form onSubmit={submit} className="space-y-4">
-            <DialogHeader>
-              <DialogTitle>Add staff member</DialogTitle>
-              <DialogDescription>
-                They'll get an email with a link to set their own password.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="staff-first">First name</Label>
-                <Input id="staff-first" required value={form.firstName} onChange={set("firstName")} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="staff-last">Last name</Label>
-                <Input id="staff-last" required value={form.lastName} onChange={set("lastName")} />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="staff-email">Email</Label>
-              <Input id="staff-email" type="email" required value={form.email} onChange={set("email")} />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="staff-phone">Phone (optional)</Label>
-              <Input id="staff-phone" value={form.phone} onChange={set("phone")} />
-            </div>
-            <div className="space-y-1">
-              <Label>Role</Label>
-              <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STAFF_ROLE_OPTIONS.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>
-                      {r.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-slate-500">
-                {STAFF_ROLE_OPTIONS.find((r) => r.value === form.role)?.description}
-              </p>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? "Adding..." : "Add staff member"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <AddUserDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Add staff member"
+        submitLabel="Add staff member"
+        roles={STAFF_ROLE_OPTIONS}
+        onStatus={onStatus}
+        onAdded={load}
+      />
+
+      <ReasonDialog
+        open={!!pendingDelete}
+        title={pendingDelete ? `Delete ${pendingDelete.first_name} ${pendingDelete.last_name}'s account?` : ""}
+        description="They're locked out of every school straight away and their sessions end. The account can be restored from Deleted Accounts for 6 months."
+        confirmLabel="Delete account"
+        destructive
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
+      />
+
+      <AlertDialog open={!!pendingRemove} onOpenChange={(o) => { if (!o) setPendingRemove(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove from this school?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingRemove
+                ? `${pendingRemove.first_name} ${pendingRemove.last_name} will lose access to this school straight away. Their Atom account and any other schools they work at are not affected. You can add them back later with "Add staff member".`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmRemove} disabled={removing} className="bg-red-600 hover:bg-red-700">
+              {removing ? "Removing..." : "Remove"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

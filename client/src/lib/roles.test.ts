@@ -28,6 +28,11 @@ describe("canAccessRoute", () => {
     assert.equal(canAccessRoute("BURSAR", "/system-users"), false);
   });
 
+  it("keeps deleted accounts for support only", () => {
+    assert.equal(canAccessRoute("SUPER_ADMIN", "/deleted-accounts"), true);
+    assert.equal(canAccessRoute("SCHOOL_ADMIN", "/deleted-accounts"), false);
+  });
+
   it("does not confuse similar prefixes", () => {
     assert.equal(canAccessRoute("TEACHER", "/billing-help"), true);
   });

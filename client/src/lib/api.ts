@@ -266,6 +266,22 @@ export const usersApi = {
     role: string;
     phone?: string;
   }) => apiClient.post("/users", data),
+  /** School admin: remove the person from the current school only (their account is kept). */
+  removeFromSchool: (userId: string) => apiClient.delete(`/users/${userId}/membership`),
+};
+
+// Support (SUPER_ADMIN): delete and restore users and schools (restorable for 6 months)
+export const lifecycleApi = {
+  deletedUsers: () => apiClient.get("/admin/deleted/users"),
+  deletedSchools: () => apiClient.get("/admin/deleted/schools"),
+  deleteUser: (userId: string, reason: string) =>
+    apiClient.request(`/users/${userId}`, { method: "DELETE", body: JSON.stringify({ reason }) }),
+  deleteSchool: (schoolId: string, reason: string) =>
+    apiClient.request(`/schools/${schoolId}`, { method: "DELETE", body: JSON.stringify({ reason }) }),
+  restoreUser: (userId: string, data: { reason: string; ticketNumber?: number }) =>
+    apiClient.post(`/admin/users/${userId}/restore`, data),
+  restoreSchool: (schoolId: string, data: { reason: string; ticketNumber?: number }) =>
+    apiClient.post(`/admin/schools/${schoolId}/restore`, data),
 };
 
 export const reportCardsApi = {

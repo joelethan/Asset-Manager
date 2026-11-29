@@ -28,6 +28,7 @@ import BillingOverview from "./pages/Billing/BillingOverview";
 import Payments from "./pages/Billing/Payments";
 import Receipt from "./pages/Billing/Receipt";
 import Guardians from "./pages/Guardians";
+import DeletedAccounts from "./pages/DeletedAccounts";
 import ResultsManagement from "./pages/ResultsManagement";
 import SystemUsers from "./pages/SystemUsers";
 
@@ -102,6 +103,7 @@ function AppRouter() {
             <Route path="/subjects" component={Subjects} />
             <Route path="/guardians" component={Guardians} />
             <Route path="/system-users" component={SystemUsers} />
+            <Route path="/deleted-accounts" component={DeletedAccounts} />
             {SHOW_BILLING && <Route path="/billing" component={BillingOverview} />}
             {SHOW_BILLING && <Route path="/billing/setup" component={FeeSetup} />}
             {SHOW_BILLING && <Route path="/billing/invoices" component={Invoices} />}
