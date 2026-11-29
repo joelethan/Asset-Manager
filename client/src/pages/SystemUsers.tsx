@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -19,6 +20,7 @@ import { Input } from "../components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { StaffTab } from "../components/users/StaffTab";
 import { AddUserDialog } from "../components/users/AddUserDialog";
+import { EditRoleDialog } from "../components/users/EditRoleDialog";
 import { adminApi, usersApi } from "../lib/api";
 import { SCHOOL_ADMIN_OPTION } from "../lib/roles";
 import { fetchJson, REFRESH_ON_OPEN } from "../lib/fetch-json";
@@ -35,7 +37,7 @@ interface SystemUser {
 
 export default function SystemUsers() {
     const { profile } = useProfile();
-    const userRole = profile?.role;
+    const userRole = useCurrentRole();
     const [activeTab, setActiveTab] = useState("staff");
     const [search, setSearch] = useState("");
     const [resettingUserId, setResettingUserId] = useState<string | null>(null);
@@ -111,6 +113,7 @@ export default function SystemUsers() {
     const queryClient = useQueryClient();
     const isSchoolAdmin = userRole === "SCHOOL_ADMIN";
     const [addAdminOpen, setAddAdminOpen] = useState(false);
+    const [editingAdmin, setEditingAdmin] = useState<SystemUser | null>(null);
     const [pendingRemoveAdmin, setPendingRemoveAdmin] = useState<SystemUser | null>(null);
     const [removingAdmin, setRemovingAdmin] = useState(false);
     const reloadAdmins = () => queryClient.invalidateQueries({ queryKey: ["system-users", "school-admins"] });
@@ -277,6 +280,18 @@ export default function SystemUsers() {
                                                                 type="button"
                                                                 variant="outline"
                                                                 size="sm"
+                                                                onClick={() => setEditingAdmin(u)}
+                                                                disabled={!!removeAdminBlockedReason(u)}
+                                                                title={removeAdminBlockedReason(u) ?? "Change their role at this school"}
+                                                            >
+                                                                Edit role
+                                                            </Button>
+                                                        )}
+                                                        {isSchoolAdmin && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
                                                                 className="text-red-600 hover:text-red-700"
                                                                 onClick={() => setPendingRemoveAdmin(u)}
                                                                 disabled={!!removeAdminBlockedReason(u)}
@@ -403,6 +418,16 @@ export default function SystemUsers() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            <EditRoleDialog
+                person={editingAdmin ? { id: editingAdmin.id, name: `${editingAdmin.firstName} ${editingAdmin.lastName}`, role: "SCHOOL_ADMIN" } : null}
+                onClose={() => setEditingAdmin(null)}
+                onStatus={setStatusMessage}
+                onChanged={() => {
+                    reloadAdmins();
+                    queryClient.invalidateQueries({ queryKey: ["system-users", "staff"] });
+                }}
+            />
+
             <AddUserDialog
                 open={addAdminOpen}
                 onOpenChange={setAddAdminOpen}

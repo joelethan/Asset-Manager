@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -98,9 +99,9 @@ interface AssessmentFormData {
 }
 
 export default function Students() {
-  const { profile } = useProfile();
+  const currentRole = useCurrentRole();
   // Teachers and bursars can view students but not upload or enrol them
-  const canManage = canManageSchoolSetup(profile?.role);
+  const canManage = canManageSchoolSetup(currentRole);
   const { toast } = useToast();
   const { selectedTenant } = useTenant();
   const { structure, fetchStructure } = useStructure();

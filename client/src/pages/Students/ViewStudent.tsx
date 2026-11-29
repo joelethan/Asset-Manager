@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import SubmitButton from "@/components/common/SubmitButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,10 +14,10 @@ import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
 import { Controller, useForm } from "react-hook-form";
 
 const ViewStudent: React.FC = () => {
-    const { profile } = useProfile();
+    const currentRole = useCurrentRole();
     // Only admins add guardians; only admins and bursars see fees
-    const canManage = canManageSchoolSetup(profile?.role);
-    const canSeeFees = canAccessRoute(profile?.role, "/billing");
+    const canManage = canManageSchoolSetup(currentRole);
+    const canSeeFees = canAccessRoute(currentRole, "/billing");
     const { selectedTenant } = useTenant();
     const schoolId = selectedTenant?.id as string;
     const { studentDetails, setStudentDetails } = useStructure();

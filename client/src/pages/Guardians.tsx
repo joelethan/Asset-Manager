@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
 import SubmitButton from "@/components/common/SubmitButton";
@@ -65,9 +66,9 @@ interface MessageFormData {
 }
 
 export default function Guardians() {
-    const { profile } = useProfile();
+    const currentRole = useCurrentRole();
     // Teachers and bursars can view guardians but not edit or message them
-    const canManage = canManageSchoolSetup(profile?.role);
+    const canManage = canManageSchoolSetup(currentRole);
     const { selectedTenant } = useTenant();
     const schoolId = selectedTenant?.id;
     const { data: students, isLoading: studentsLoading } = useStudents(schoolId);

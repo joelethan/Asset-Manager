@@ -1,10 +1,14 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { useProfile } from "@/context/ProfileContext";
+import { queryClient } from "@/lib/queryClient";
+import { setActingSchoolId } from "@/lib/acting-school";
 
 interface Tenant {
   id: string;
   name: string;
   institutionType?: string;
+  /** The person's role at this school: TEACHER, BURSAR or SCHOOL_ADMIN */
+  role?: string;
 }
 
 interface TenantContextType {
@@ -27,6 +31,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         id: m.schoolId,
         name: m.schoolName,
         institutionType: m.institutionType,
+        role: m.schoolRole,
       }));
       setTenants(derivedTenants);
       if (derivedTenants.length > 0 && !selectedTenant) {
@@ -38,6 +43,16 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       setSelectedTenant(null);
     }
   }, [profile, selectedTenant]);
+
+  // Every API request says which school it acts in (X-School-Id), so the backend applies the
+  // role the person has at *that* school. Switching schools reloads cached data.
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    const id = selectedTenant?.id ?? null;
+    setActingSchoolId(id);
+    if (previous.current && id && previous.current !== id) queryClient.invalidateQueries();
+    previous.current = id;
+  }, [selectedTenant?.id]);
 
   return (
     <TenantContext.Provider value={{ selectedTenant, setSelectedTenant, tenants }}>
@@ -52,4 +67,16 @@ export function useTenant() {
     throw new Error("useTenant must be used within a TenantProvider");
   }
   return context;
+}
+
+/**
+ * The signed-in person's role for the selected school. A person can have a different role at
+ * each school; support (SUPER_ADMIN) and accounts without a school use their account role.
+ */
+export function useCurrentRole(): string | undefined {
+  const { profile } = useProfile();
+  const { selectedTenant } = useTenant();
+  if (!profile) return undefined;
+  if (profile.role === "SUPER_ADMIN") return "SUPER_ADMIN";
+  return selectedTenant?.role ?? profile.role;
 }

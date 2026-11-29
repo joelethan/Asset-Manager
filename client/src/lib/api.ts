@@ -1,3 +1,5 @@
+import { actingSchoolHeader } from "./acting-school";
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL as string) || "http://localhost:3000/api";
 
 export const apiClient = {
@@ -12,6 +14,7 @@ export const apiClient = {
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...actingSchoolHeader(),
         ...options.headers,
       },
       credentials: "include",
@@ -29,6 +32,7 @@ export const apiClient = {
       method: "GET",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...actingSchoolHeader(),
       },
       credentials: "include",
     });
@@ -51,6 +55,7 @@ export const apiClient = {
       body: formData,
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...actingSchoolHeader(),
       },
       credentials: "include",
     });
@@ -268,6 +273,8 @@ export const usersApi = {
   }) => apiClient.post("/users", data),
   /** School admin: remove the person from the current school only (their account is kept). */
   removeFromSchool: (userId: string) => apiClient.delete(`/users/${userId}/membership`),
+  /** School admin: change the person's role at the current school only. */
+  changeRole: (userId: string, role: string) => apiClient.patch(`/users/${userId}/membership`, { role }),
 };
 
 // Support (SUPER_ADMIN): delete and restore users and schools (restorable for 6 months)

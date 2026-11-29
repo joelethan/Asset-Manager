@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -120,7 +121,7 @@ function TermTemplatesSection({
   initialTemplates?: any[] | null;
 }) {
   // Teachers and bursars can view the structure but not change it
-  const canManage = canManageSchoolSetup(useProfile().profile?.role);
+  const canManage = canManageSchoolSetup(useCurrentRole());
   const { data: templates, isLoading } = useTermTemplates(schoolId);
   const templatesToShow = templates ?? initialTemplates ?? [];
   const { mutate: createTemplate, isPending } = useCreateTermTemplate();
@@ -366,7 +367,7 @@ function AcademicYearsSection({
   initialTemplates?: any[] | null;
 }) {
   // Teachers and bursars can view the structure but not change it
-  const canManage = canManageSchoolSetup(useProfile().profile?.role);
+  const canManage = canManageSchoolSetup(useCurrentRole());
   const { data: years, isLoading: yearsLoading } = useAcademicYears(schoolId);
   const { data: templates } = useTermTemplates(schoolId);
   const templatesToUse = templates ?? initialTemplates ?? [];
@@ -660,7 +661,7 @@ function AcademicYearCard({
   yearError?: string;
 }) {
   // Teachers and bursars can view the structure but not change it
-  const canManage = canManageSchoolSetup(useProfile().profile?.role);
+  const canManage = canManageSchoolSetup(useCurrentRole());
   // const { data: terms, isLoading: termsLoading } = useTerms(year.id);
 
   return (

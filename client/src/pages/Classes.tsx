@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -47,9 +48,9 @@ interface FormState {
 }
 
 export default function Classes() {
-  const { profile } = useProfile();
+  const currentRole = useCurrentRole();
   // Teachers and bursars can view classes but not create, edit or delete them
-  const canManage = canManageSchoolSetup(profile?.role);
+  const canManage = canManageSchoolSetup(currentRole);
   const { toast } = useToast();
   const { selectedTenant } = useTenant();
   const schoolId = selectedTenant?.id as string;

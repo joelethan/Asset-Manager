@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,6 +15,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { adminApi, lifecycleApi, usersApi } from "@/lib/api";
 import { AddUserDialog } from "./AddUserDialog";
+import { EditRoleDialog } from "./EditRoleDialog";
 import { ReasonDialog } from "./ReasonDialog";
 import { roleLabel, STAFF_ROLE_OPTIONS } from "@/lib/roles";
 import { UserPlus } from "lucide-react";
@@ -93,7 +95,8 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
   };
 
   // Support only: delete the whole account (restorable for 6 months)
-  const isSupport = profile?.role === "SUPER_ADMIN";
+  const isSupport = useCurrentRole() === "SUPER_ADMIN";
+  const [editing, setEditing] = useState<StaffUser | null>(null);
   const [pendingDelete, setPendingDelete] = useState<StaffUser | null>(null);
   const confirmDelete = async ({ reason }: { reason: string }) => {
     if (!pendingDelete) return;
@@ -171,6 +174,11 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
                       <Button type="button" variant="outline" size="sm" onClick={() => resend(u)}>
                         Reset link
                       </Button>
+                      {!isSupport && u.id !== profile?.id && (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setEditing(u)}>
+                          Edit role
+                        </Button>
+                      )}
                       {!isSupport && (
                         <Button
                           type="button"
@@ -213,6 +221,16 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
         roles={STAFF_ROLE_OPTIONS}
         onStatus={onStatus}
         onAdded={load}
+      />
+
+      <EditRoleDialog
+        person={editing ? { id: editing.id, name: `${editing.first_name} ${editing.last_name}`, role: editing.role } : null}
+        onClose={() => setEditing(null)}
+        onStatus={onStatus}
+        onChanged={() => {
+          load();
+          queryClient.invalidateQueries({ queryKey: ["system-users", "school-admins"] });
+        }}
       />
 
       <ReasonDialog

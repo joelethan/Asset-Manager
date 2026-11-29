@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { isBillingPath, SHOW_BILLING } from "@/lib/features";
 import { canAccessRoute, roleLabel } from "@/lib/roles";
@@ -102,6 +103,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
   const [location] = useLocation();
   const { tenants, selectedTenant, setSelectedTenant } = useTenant();
   const { isAuthenticated, profile, logout } = useProfile();
+  const currentRole = useCurrentRole();
   const hasMemberships = !!profile?.memberships?.length;
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -172,7 +174,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
 
                   // Check role visibility
                   if (item.roles && !item.roles.includes(user.role)) return null;
-                  if (isAuthenticated && !canAccessRoute(profile?.role, item.href)) return null;
+                  if (isAuthenticated && !canAccessRoute(currentRole, item.href)) return null;
 
                   // Hide "Create School" link when user already has memberships
                   if (item.href === "/schools-create" && hasMemberships) return null;
@@ -223,7 +225,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
 
                   // Check role visibility
                   if (item.roles && !item.roles.includes(user.role)) return null;
-                  if (isAuthenticated && !canAccessRoute(profile?.role, item.href)) return null;
+                  if (isAuthenticated && !canAccessRoute(currentRole, item.href)) return null;
 
                   // Hide "Create School" link when user already has memberships
                   if (item.href === "/schools-create" && hasMemberships) return null;
@@ -262,7 +264,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
                         </Avatar>
                         <div className="grid flex-1 text-left text-sm leading-tight">
                           <span className="truncate font-semibold">{user.name}</span>
-                          <span className="truncate text-xs">{user.email}{profile?.role ? ` · ${roleLabel(profile.role)}` : ""}</span>
+                          <span className="truncate text-xs">{user.email}{currentRole ? ` · ${roleLabel(currentRole)}` : ""}</span>
                         </div>
                         <ChevronsUpDown className="ml-auto size-4" />
                       </SidebarMenuButton>
@@ -441,11 +443,11 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
                 <h1 className="text-3xl font-display font-bold text-slate-900">{title}</h1>
                 {description && <p className="text-slate-500 text-lg">{description}</p>}
               </div>
-              {isAuthenticated && profile && !canAccessRoute(profile.role, location) ? (
+              {isAuthenticated && profile && !canAccessRoute(currentRole, location) ? (
                 <div className="rounded-lg border border-slate-200 bg-white p-8 text-center">
                   <h2 className="text-lg font-semibold text-slate-900">You don't have access to this page</h2>
                   <p className="mt-1 text-slate-500">
-                    Your role ({roleLabel(profile.role)}) can't open this section. Ask your school admin if you need access.
+                    Your role here ({roleLabel(currentRole)}) can't open this section. Ask your school admin if you need access.
                   </p>
                   <Link href="/dashboard" className="mt-4 inline-block text-primary hover:underline">Go to dashboard</Link>
                 </div>
