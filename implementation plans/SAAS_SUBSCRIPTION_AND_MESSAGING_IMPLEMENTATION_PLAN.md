@@ -1,6 +1,6 @@
 # SaaS Subscription and School Messaging Implementation Plan
 
-> **Progress: 21%** · 9 of 41 tasks done · auto-updated by `npm run plans:progress`
+> **Progress: 16%** · 9 of 54 tasks done · auto-updated by `npm run plans:progress`
 
 ## Objective
 
@@ -47,6 +47,7 @@ These are separate products and financial ledgers. This plan does not change or 
 | Payment provider | **Direct MTN MoMo Collection API and Airtel Money Collection API**: two adapters behind one gateway interface. Still open: merchant accounts, sandbox credentials and the callback authentication for each provider (needed before Phase 3). |
 | Grace and restriction | **7-day grace period** after a trial or paid period ends, with full access and reminders. After that the school is **read-only**: users can view data and pay, but can't create or edit. Data is never deleted. The grace length is configurable. |
 | Teachers | **Deferred.** Messaging covers students and guardians only. Teacher/staff identity will be planned separately. |
+| Plans and credits (2026-11-29) | Three plans: **Starter UGX 450K, Standard UGX 750K, Premium UGX 1M per month**, with message credits and Ask Atom limits per plan. Atom's own SMS and WhatsApp accounts send messages; schools pay with credits. See Phase 4b. |
 | Still open | Who receives the payment prompt (any school admin can enter a number at checkout; confirm). SMS and WhatsApp providers, and the credential ownership model (needed before Phase 5). |
 
 ## Phase 2: Subscription Model and Trial
@@ -93,8 +94,87 @@ These are separate products and financial ledgers. This plan does not change or 
 
 **Exit criteria:** trial expiry and nonpayment reliably trigger the agreed restriction, and confirmed payment restores service without manual database changes.
 
+## Phase 4b: Plans, Limits and Message Credits
+
+Decided 2026-11-29. Each plan comes with limits (message credits, Ask Atom questions) and features. Messages are sent through **Atom's own SMS and WhatsApp accounts** by default, and schools pay for them with credits.
+
+### Plans
+
+| | Starter | Standard | Premium |
+|---|---|---|---|
+| Price per month | UGX 450,000 | UGX 750,000 | UGX 1,000,000 |
+| Price per term (4 months, ≈3.5 months' price) | UGX 1,575,000 | UGX 2,625,000 | UGX 3,500,000 |
+| Students | unlimited | unlimited | unlimited |
+| Message credits per month | 1,500 | 3,000 | 6,000 |
+| WhatsApp messages | no | yes | yes |
+| Ask Atom questions per month (whole school) | 300 | 1,500 | 5,000 (fair use) |
+| Ask Atom answers from school data (chat plan Phase 3b) | no | yes | yes |
+| Support | email | email + chat tickets | priority |
+
+- **Trial:** 30 days with Standard features and **200 message credits**.
+- **Students:** unlimited on every plan for now. Keep a `max_students` setting (null = unlimited) so a cap can be added later without a code change.
+- Prices and limits are stored on the plan and edited by a platform admin, not hard-coded.
+
+### How credits work
+
+| Send | Credits |
+|---|---|
+| SMS | 1 per 160-character part (a 300-character SMS uses 2) |
+| WhatsApp | 2 per message |
+| Email | free |
+
+- **Monthly allowance:** the plan's credits are added at the start of each month of the subscription (also on term and yearly plans). Unused allowance **does not roll over**.
+- **Top-up packs:** never expire, used only after the month's allowance runs out. Bought with MTN/Airtel through the Phase 3 checkout (separate purpose: `CREDIT_TOPUP`).
+
+| Pack | Price | Per credit |
+|---|---|---|
+| 500 credits | UGX 25,000 | UGX 50 |
+| 1,500 credits | UGX 70,000 | ≈UGX 47 |
+| 5,000 credits | UGX 200,000 | UGX 40 |
+
+- **Warnings:** school admins are emailed and shown a banner at **80% and 100%** of the month's allowance, and when top-up credits run low.
+- **Out of credits:** sending SMS/WhatsApp stops with a clear message and a "Buy credits" link; the rest of the app keeps working. Email still sends.
+- **Failed sends cost nothing:** credits are **reserved** when a send starts, and **released** if the provider confirms a failure. A bulk send checks the total cost first and refuses (before sending anything) if the school can't cover it.
+
+### Ask Atom limits
+
+- The monthly question cap is **per school**, shared by all its staff. The existing limit of 30 questions per person per hour stays, so one person can't use up the school's month.
+- When the cap is reached, the chat says so, says when it resets, and offers to open a support ticket (tickets are never blocked).
+- Answers from school data (Phase 3b) are only available on Standard and Premium.
+
+### Changing plan
+
+- **Upgrade:** starts straight away. The school pays the difference for the days left in the period, and gets the difference in that month's credits.
+- **Downgrade:** starts at the next renewal. No refunds.
+- Bought top-up credits are kept when the plan changes.
+
+### Who can do what
+
+| | School Admin | Bursar | Teacher |
+|---|---|---|---|
+| See plan, credits and usage | yes | yes | no |
+| Buy top-ups, change plan | yes | no | no |
+
+### Tasks
+
+- [ ] Add plan entitlements to `SubscriptionPlan`: `monthly_message_credits`, `monthly_chat_questions`, `max_students` (nullable), and feature flags (`whatsapp`, `assistant_data_tools`, `priority_support`). Seed Starter, Standard and Premium with the prices above (monthly and term)
+- [ ] `EntitlementsService.forSchool(schoolId)`: the school's plan limits and features (trial = Standard features); one place every feature check uses
+- [ ] **Credit ledger** (`subscription_mgt.CreditLedgerEntry`): school, amount (+/-), kind (`MONTHLY_ALLOWANCE`, `ALLOWANCE_EXPIRED`, `TOPUP`, `RESERVE`, `RELEASE`, `SPEND`, `ADJUSTMENT`), bucket (`ALLOWANCE` or `TOPUP`), message/payment reference, actor, reason. Balance = sum; never update rows in place. `ADJUSTMENT` needs a reason (support only)
+- [ ] Monthly job (in the daily cleanup cron): expire last month's unused allowance and add the new month's, once per school per month (idempotent)
+- [ ] `CreditsService.reserve/commit/release` in one transaction with a row lock, using allowance before top-ups; a bulk send reserves its whole cost up front or fails
+- [ ] Top-up packs (platform-admin editable) and checkout with `purpose: CREDIT_TOPUP`; credits added only after a confirmed collection (same rules as Phase 3)
+- [ ] Upgrade with pro-rated charge and credit difference; downgrade scheduled for renewal
+- [ ] Ask Atom: count questions per school per calendar month; block at the plan cap with the friendly message; hide data tools unless the plan has them
+- [ ] Usage warnings at 80% / 100% (email + banner), sent once per threshold per month
+- [ ] School endpoints: `GET /schools/:id/credits` (balance by bucket, this month's usage, history), `GET /schools/:id/usage` (messages and Ask Atom questions this month)
+- [ ] Frontend: plan comparison and upgrade, credits and usage page, "Buy credits", banners; credits hidden from teachers
+- [ ] Tests: allowance reset and no rollover, top-ups used last and never expire, reserve/release on failure, bulk send refused when short, concurrent sends can't overspend, plan feature checks (WhatsApp, data tools), chat cap per school, upgrade pro-rating, repeat-safe monthly job
+
+**Exit criteria:** each school's sends and Ask Atom questions are limited by its plan; credits can't go negative or be double-spent; failed sends are refunded; top-ups only appear after a confirmed payment.
+
 ## Phase 5: Per-School Messaging Accounts
 
+- [ ] **Default (decided 2026-11-29):** messages go through Atom's own SMS and WhatsApp accounts and use the school's credits (Phase 4b). A school's own account is optional, for later; messages sent through it don't use credits.
 - [ ] Define a per-school channel configuration for SMS, email, and WhatsApp: provider, account/sender identifiers, connection status, and encrypted credentials.
 - [ ] Keep secrets out of `School.settings` and API responses. Support credential masking, verification, disablement, and rotation.
 - [ ] Build a shared messaging interface with separate provider adapters for SMS, email, and the official WhatsApp Business API.
@@ -130,5 +210,5 @@ These are separate products and financial ledgers. This plan does not change or 
 1. Trial length, pricing, billing interval, and currency.
 2. Payment provider strategy and platform collection account.
 3. Grace period and read-only/blocking behavior after expiry.
-4. SMS/email/WhatsApp providers and school credential ownership model.
+4. SMS/email/WhatsApp providers for Atom's own accounts. *(Ownership decided: Atom's accounts with credits by default; see Phase 4b.)*
 5. Teacher account/role representation and message permissions.
