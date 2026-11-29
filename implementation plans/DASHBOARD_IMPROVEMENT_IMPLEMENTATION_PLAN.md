@@ -1,5 +1,17 @@
 # Dashboard Improvement Implementation Plan
 
+> **Progress: 80%** · 4 of 5 tasks done · auto-updated by `npm run plans:progress`
+
+
+## Progress tracker
+_Statuses checked against the code on 2026-11-29. Tick items here as work lands._
+
+- [x] Phase 0: Close the tenant check
+- [x] Phase 1: Metric definitions and API contract
+- [x] Phase 2: School-scoped aggregates
+- [x] Phase 3: Replace placeholders and build the UI
+- [ ] Phase 4: Reconciliation, accessibility and performance QA
+
 ## Objective
 
 Turn the school dashboard into a professional, decision-oriented overview with useful real-data indicators and charts. Every displayed figure must come from school-scoped records or an explicitly defined aggregate; remove mock chart series and static operational alerts.

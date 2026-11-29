@@ -1,5 +1,19 @@
 # Next Priority Plan
 
+> **Progress: 57%** · 4 of 7 tasks done · auto-updated by `npm run plans:progress`
+
+
+## Progress tracker
+_Statuses checked against the code on 2026-11-29. Tick items here as work lands._
+
+- [x] 1) Fee & billing foundation (categories, structures)
+- [x] 2) Invoice management (generation, status tracking, listing)
+- [ ] 3) Payment processing: gateway abstraction and MTN Mobile Money (payments are recorded manually today)
+- [ ] 3) Payment verification and confirmation flow
+- [x] 4) Receipts: generation and download
+- [ ] 4) Notifications: in-app, and email/SMS for invoices and payments
+- [x] Short-term wins 1–5 (see SHORT_TERM_WINS_IMPLEMENTATION_PLAN.md)
+
 ## Product direction
 
 The platform already has a strong foundation in authentication, school management, student records, academic structure, and enrollment flows. The next big value unlock is in the billing and payments layer.

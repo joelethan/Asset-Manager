@@ -1,5 +1,7 @@
 # SaaS Subscription and School Messaging Implementation Plan
 
+> **Progress: 21%** · 9 of 41 tasks done · auto-updated by `npm run plans:progress`
+
 ## Objective
 
 Enable schools to subscribe to the platform, pay through MTN Mobile Money or Airtel Money after a trial, and configure their own SMS, email, and WhatsApp accounts to message students and teachers.
