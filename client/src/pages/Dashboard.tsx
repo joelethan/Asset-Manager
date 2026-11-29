@@ -1,278 +1,352 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTenant } from "@/context/TenantContext";
-import { dashboardApi } from "@/lib/api";
+import { billingApi, dashboardApi } from "@/lib/api";
 import { getDashboardQueryOptions } from "@/lib/dashboard-query";
-import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Banknote, Building2, CircleAlert, GraduationCap, type LucideIcon, Users, Wallet } from "lucide-react";
+import { isBillingPath, SHOW_BILLING } from "@/lib/features";
 import { formatMoney } from "@/lib/money";
+import { useQuery } from "@tanstack/react-query";
+import {
+  AlertTriangle, Banknote, Building2, CircleAlert, GraduationCap, Info, type LucideIcon, Mail, ShieldCheck, Users, Wallet,
+} from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis
+  Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
+import { academicYearOption, BillingOptions, fetchJson, FilterSelect, useAcademicYears } from "./Billing/shared";
 
-const chartData = [
-  { name: "Jan", students: 400, attendance: 240 },
-  { name: "Feb", students: 300, attendance: 139 },
-  { name: "Mar", students: 200, attendance: 980 },
-  { name: "Apr", students: 278, attendance: 390 },
-  { name: "May", students: 189, attendance: 480 },
-  { name: "Jun", students: 239, attendance: 380 },
-  { name: "Jul", students: 349, attendance: 430 },
-];
+// ---------------------------------------------------------------------------
+// Response types (see DASHBOARD_IMPROVEMENT_IMPLEMENTATION_PLAN.md)
+// ---------------------------------------------------------------------------
 
-type DashboardData = {
-  students: {
-    total: number;
-    new_this_month: number;
-  };
-  teachers: {
-    total: number;
-    new_this_week: number;
-  };
-  guardians: {
-    total: number;
-    messages_sent_this_month: number;
-    failed_messages_this_month: number;
-  };
-  academics: {
-    current_year: string | null;
-    current_term: string | null;
-    subjects: number;
-    classes: number;
-    assessments: number;
-    grades: number;
-    report_cards_generated: number;
-  };
+interface Scope {
+  year: { id: string; name: string; status: string; start_date: string; end_date: string } | null;
+  term: { id: string; name: string } | null;
+  has_active_year: boolean;
+  has_any_year: boolean;
+}
+interface Alert {
+  type: string;
+  severity: "critical" | "warning" | "info";
+  title: string;
+  message: string;
+  link: string;
+  count?: number;
+  amount?: string;
+  currency?: string;
+}
+interface Summary {
+  generated_at: string;
+  scope: Scope;
+  students: { active_records: number; enrolled_in_year: number | null; classes_with_enrollment: number | null };
+  guardians: { total: number };
+  school_admins: number;
+  messages_last_30_days: { sent: number; failed: number };
   finance: null | {
-    scope: "term" | "year";
     currency: string;
     invoice_count: number;
     billed: string;
+    waived: string;
     collected: string;
     outstanding: string;
     collection_rate: number | null;
     overdue: { count: number; amount: string };
   };
-  alerts: Array<{
-    type: string;
-    message: string;
-  }>;
+  alerts: Alert[];
+}
+interface FinanceCharts {
+  currency: string;
+  monthly: Array<{ month: string; billed: string; collected: string }>;
+  statuses: Array<{ status: string; count: number }>;
+}
+interface StudentCharts {
+  registrations: { months: Array<{ month: string; count: number }> };
+  enrollment_by_class: Array<{ classroom_id: string; name: string; students: number }>;
+}
+
+const DEFAULT = "__default__";
+const NO_TERM = "__all__";
+const COLORS = { primary: "hsl(var(--primary))", collected: "#059669", grid: "#e2e8f0", axis: "#64748b" };
+const ENROLLMENT_COLORS = ["hsl(var(--primary))", "#0f766e", "#0284c7", "#7c3aed", "#d97706", "#e11d48", "#4f46e5", "#65a30d"];
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Draft", ISSUED: "Issued", PARTIALLY_PAID: "Partially paid", PAID: "Paid", CANCELLED: "Cancelled",
 };
+
+const monthLabel = (k: string) =>
+  new Date(`${k}-01T00:00:00Z`).toLocaleDateString(undefined, { month: "short", year: "2-digit", timeZone: "UTC" });
 
 export default function Dashboard() {
   const { selectedTenant } = useTenant();
   const schoolId = selectedTenant?.id as string;
+  const academicYears = useAcademicYears(schoolId);
 
-  const {
-    data: dashboard,
-    isLoading,
-    isError,
-    error,
-    isFetching,
-  } = useQuery<DashboardData | undefined>(
-    getDashboardQueryOptions(schoolId, async () => {
-      const response = await dashboardApi.getSchoolDashboard(schoolId);
-      if (!response.ok) {
-        throw new Error("Failed to load dashboard data");
-      }
-      return response.json() as Promise<DashboardData>;
-    }),
-  );
+  const [yearSel, setYearSel] = useState(DEFAULT);
+  const [termSel, setTermSel] = useState(NO_TERM);
+  const scope = {
+    yearId: yearSel !== DEFAULT ? yearSel : undefined,
+    termId: termSel !== NO_TERM ? termSel : undefined,
+  };
 
-  if (isLoading && !dashboard) {
-    return (
-      <AppLayout title="Dashboard" description="Loading..." breadcrumbs={[{ label: "Dashboard" }]}>
-        <div className="p-8 text-center text-slate-500">Loading dashboard...</div>
-      </AppLayout>
-    );
-  }
+  const options = useQuery<BillingOptions>({
+    queryKey: ["billing", schoolId, "options"],
+    enabled: !!schoolId,
+    staleTime: 60_000,
+    queryFn: () => fetchJson(billingApi.options(schoolId), "Failed to load academic years"),
+  });
+  const summary = useQuery(getDashboardQueryOptions<Summary>(schoolId, "summary", scope,
+    () => fetchJson(dashboardApi.summary(schoolId, scope), "Failed to load dashboard summary")));
+  const financeOptions = getDashboardQueryOptions<FinanceCharts>(schoolId, "finance", scope,
+    () => fetchJson(dashboardApi.finance(schoolId, scope), "Failed to load fee charts"));
+  // With billing hidden, the fee charts are never requested.
+  const finance = useQuery({ ...financeOptions, enabled: financeOptions.enabled && SHOW_BILLING });
+  const students = useQuery(getDashboardQueryOptions<StudentCharts>(schoolId, "students", scope,
+    () => fetchJson(dashboardApi.students(schoolId, scope), "Failed to load student charts")));
 
-  if (isError && !dashboard) {
-    return (
-      <AppLayout title="Dashboard" description="Error" breadcrumbs={[{ label: "Dashboard" }]}>
-        <div className="p-8 text-center text-red-500">{error instanceof Error ? error.message : "Failed to load dashboard data"}</div>
-      </AppLayout>
-    );
-  }
-
-  const studentsNewThisMonth = dashboard?.students?.new_this_month ?? 0;
-  const teachersNewThisWeek = dashboard?.teachers?.new_this_week ?? 0;
+  const s = summary.data;
+  const resolvedYearId = s?.scope.year?.id;
+  const shownYearId = scope.yearId ?? resolvedYearId ?? "";
+  const terms = options.data?.years.find((y) => y.id === shownYearId)?.terms ?? [];
+  const scopeLabel = s?.scope.year ? (s.scope.term ? `${s.scope.term.name} · ${s.scope.year.name}` : s.scope.year.name) : "";
+  const refreshing = (summary.isFetching || finance.isFetching || students.isFetching) && !!s;
+  // Billing alerts (overdue, due soon, drafts) all link into /billing.
+  const alerts = (s?.alerts ?? []).filter((a) => SHOW_BILLING || !isBillingPath(a.link));
 
   return (
-    <AppLayout
-      title="Dashboard"
-      description="Welcome back, here's what's happening today."
-      breadcrumbs={[{ label: "Dashboard" }]}
-    >
-      {isFetching && dashboard && (
-        <div className="mb-4 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-700">
-          Refreshing dashboard data…
+    <AppLayout title="Dashboard" description="School overview for the selected academic year." breadcrumbs={[{ label: "Dashboard" }]}>
+      {/* Scope */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="grid gap-3 sm:w-[28rem] sm:grid-cols-2">
+          <FilterSelect label="Academic year" value={shownYearId || DEFAULT} disabled={!academicYears.length}
+            onChange={(v) => { setYearSel(v); setTermSel(NO_TERM); }}
+            items={academicYears.length ? academicYears.map(academicYearOption) : [{ value: DEFAULT, label: "No academic years" }]} />
+          <FilterSelect label="Term" value={termSel} onChange={setTermSel} disabled={!terms.length}
+            items={[{ value: NO_TERM, label: "Whole year" }, ...terms.map((t) => ({ value: t.id, label: t.name }))]} />
         </div>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <StatsCard
-          title="Total Students"
-          value={dashboard?.students?.total ?? "-"}
-          change={`+${dashboard?.students?.new_this_month ?? 0} this month`}
-          icon={GraduationCap}
-          trend={studentsNewThisMonth > 0 ? "up" : "neutral"}
-        />
-        <StatsCard
-          title="Active Teachers"
-          value={dashboard?.teachers?.total ?? "-"}
-          change={`+${dashboard?.teachers?.new_this_week ?? 0} new this week`}
-          icon={Users}
-          trend={teachersNewThisWeek > 0 ? "up" : "neutral"}
-        />
-        <StatsCard
-          title="Guardians"
-          value={dashboard?.guardians?.total ?? "-"}
-          change={`${dashboard?.guardians?.messages_sent_this_month ?? 0} messages this month`}
-          icon={Users}
-          trend="neutral"
-        />
-        <StatsCard
-          title="Classes"
-          value={dashboard?.academics?.classes ?? "-"}
-          change={`${dashboard?.academics?.subjects ?? 0} subjects`}
-          icon={Building2}
-          trend="neutral"
-        />
+        <p className="text-xs text-slate-500" aria-live="polite">
+          {refreshing ? "Refreshing…" : s ? `Updated ${new Date(s.generated_at).toLocaleTimeString()}` : ""}
+        </p>
       </div>
 
-      {dashboard?.finance && dashboard.finance.invoice_count > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-sm font-medium text-slate-500">
-              Fees · {dashboard.finance.scope === "term" ? dashboard.academics.current_term : dashboard.academics.current_year}
-            </h2>
-            <Link href="/billing" className="text-sm text-primary hover:underline">Fees overview</Link>
+      {/* Summary cards */}
+      {summary.isError && !s ? (
+        <ErrorBox message={(summary.error as Error).message} />
+      ) : !s ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[108px]" />)}</div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatsCard title="Active student records" value={s.students.active_records} note="All years, excluding removed records" icon={GraduationCap} />
+            <StatsCard title="Enrolled this year" value={s.students.enrolled_in_year ?? "—"} note={s.scope.year ? `Active enrollments, ${s.scope.year.name}` : "No academic year"} icon={Users} />
+            <StatsCard title="Classes in use" value={s.students.classes_with_enrollment ?? "—"} note={s.scope.year ? `With enrolled students, ${s.scope.year.name}` : "No academic year"} icon={Building2} />
+            <StatsCard title="Guardian messages" value={s.messages_last_30_days.sent}
+              note={`Sent in the last 30 days${s.messages_last_30_days.failed ? ` · ${s.messages_last_30_days.failed} failed` : ""}`}
+              tone={s.messages_last_30_days.failed ? "bad" : "neutral"} icon={Mail} />
           </div>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <StatsCard title="Billed" value={formatMoney(dashboard.finance.billed, dashboard.finance.currency)}
-              change={`${dashboard.finance.invoice_count} invoices`} icon={Wallet} trend="neutral" />
-            <StatsCard title="Collected" value={formatMoney(dashboard.finance.collected, dashboard.finance.currency)}
-              change={dashboard.finance.collection_rate !== null ? `${dashboard.finance.collection_rate}% collection rate` : ""} icon={Banknote} trend="up" />
-            <StatsCard title="Outstanding" value={formatMoney(dashboard.finance.outstanding, dashboard.finance.currency)}
-              change="Still to be collected" icon={Wallet} trend="neutral" />
-            <StatsCard title="Overdue" value={formatMoney(dashboard.finance.overdue.amount, dashboard.finance.currency)}
-              change={`${dashboard.finance.overdue.count} overdue invoices`} icon={CircleAlert}
-              trend={dashboard.finance.overdue.count > 0 ? "down" : "neutral"} />
-          </div>
-        </div>
+
+          {SHOW_BILLING && s.finance && s.finance.invoice_count > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <h2 className="text-sm font-medium text-slate-500">Fees · {scopeLabel} · issued invoices</h2>
+                <Link href="/billing" className="text-sm text-primary hover:underline">Fees overview</Link>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <StatsCard title="Billed" value={formatMoney(s.finance.billed, s.finance.currency)} icon={Wallet}
+                  note={`${s.finance.invoice_count} invoices · after ${formatMoney(s.finance.waived, s.finance.currency)} waived`} />
+                <StatsCard title="Collected" value={formatMoney(s.finance.collected, s.finance.currency)} icon={Banknote}
+                  note={s.finance.collection_rate !== null ? `${s.finance.collection_rate}% of billed` : ""} />
+                <StatsCard title="Outstanding" value={formatMoney(s.finance.outstanding, s.finance.currency)} icon={Wallet} note="Billed minus collected" />
+                <StatsCard title="Overdue" value={formatMoney(s.finance.overdue.amount, s.finance.currency)} icon={CircleAlert}
+                  note={`${s.finance.overdue.count} invoice${s.finance.overdue.count === 1 ? "" : "s"} past due`}
+                  tone={s.finance.overdue.count > 0 ? "bad" : "neutral"} />
+              </div>
+            </section>
+          )}
+        </>
       )}
 
-      <div className="grid gap-4 md:grid-cols-7">
-        <Card className="col-span-4 shadow-sm border-slate-200">
-          <CardHeader>
-            <CardTitle>Enrollment Trends</CardTitle>
-            <CardDescription>Student enrollment over the past 6 months</CardDescription>
-          </CardHeader>
-          <CardContent className="pl-2">
-            <div className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData}>
-                  <defs>
-                    <linearGradient id="colorStudents" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis
-                    dataKey="name"
-                    stroke="#888888"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    stroke="#888888"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(value) => `${value}`}
-                  />
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: 'white', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="students"
-                    stroke="hsl(var(--primary))"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#colorStudents)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Charts */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {SHOW_BILLING && (<>
+        <ChartCard title="Billed vs collected by month" query={finance}
+          description={`${scopeLabel ? `${scopeLabel}. ` : ""}Billed by issue date; collected = payments received against these invoices (payments on other terms' invoices are excluded). UTC months.`}
+          isEmpty={(d) => !d.monthly.some((m) => Number(m.billed) || Number(m.collected))}
+          empty="No issued invoices or payments in this scope yet.">
+          {(d) => (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={d.monthly.map((m) => ({ month: monthLabel(m.month), billed: Number(m.billed), collected: Number(m.collected), raw: m }))}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
+                <XAxis dataKey="month" stroke={COLORS.axis} fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis stroke={COLORS.axis} fontSize={12} tickLine={false} axisLine={false} width={64}
+                  tickFormatter={(v: number) => new Intl.NumberFormat(undefined, { notation: "compact" }).format(v)} />
+                <Tooltip cursor={{ fill: "#f1f5f9" }} contentStyle={tooltipStyle}
+                  formatter={(_v, name, item) => [formatMoney((item.payload.raw as FinanceCharts["monthly"][number])[name as "billed" | "collected"], d.currency), name === "billed" ? "Billed" : "Collected"]} />
+                <Legend formatter={(v) => (v === "billed" ? "Billed" : "Collected")} />
+                <Bar dataKey="billed" fill={COLORS.primary} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="collected" fill={COLORS.collected} radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
 
-        <Card className="col-span-3 shadow-sm border-slate-200">
-          <CardHeader>
-            <CardTitle>Recent Alerts</CardTitle>
-            <CardDescription>System notifications requiring attention</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {(dashboard?.alerts ?? []).map((alert: any, i: number) => (
-                <div key={i} className="flex items-start gap-4 rounded-lg border p-3 hover:bg-slate-50 transition-colors">
-                  <div className="mt-1 rounded-full bg-red-100 p-1">
-                    <AlertCircle className="h-4 w-4 text-red-600" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium leading-none">
-                      {alert.type.replace(/_/g, " ").replace(/\b\w/g, (c: any) => c.toUpperCase())}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {alert.message}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <ChartCard title="Invoice status" query={finance}
+          description={`${scopeLabel ? `${scopeLabel}. ` : ""}Number of invoices by status, including drafts and cancelled.`}
+          isEmpty={(d) => !d.statuses.some((x) => x.count)} empty="No invoices in this scope yet.">
+          {(d) => (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart layout="vertical" data={d.statuses.map((x) => ({ label: STATUS_LABEL[x.status] ?? x.status, count: x.count }))} margin={{ left: 8, right: 24 }}>
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={COLORS.grid} />
+                <XAxis type="number" allowDecimals={false} stroke={COLORS.axis} fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis type="category" dataKey="label" width={100} stroke={COLORS.axis} fontSize={12} tickLine={false} axisLine={false} />
+                <Tooltip cursor={{ fill: "#f1f5f9" }} contentStyle={tooltipStyle} formatter={(v) => [v, "Invoices"]} />
+                <Bar dataKey="count" fill={COLORS.primary} radius={[0, 3, 3, 0]} label={{ position: "right", fontSize: 12, fill: COLORS.axis }} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
+
+        </>)}
+
+        <ChartCard title="Enrollment by class" query={students}
+          description={s?.scope.year ? `Active enrollments, ${s.scope.year.name}. Not affected by the term filter.` : "No academic year."}
+          isEmpty={(d) => !d.enrollment_by_class.length} empty="No students are enrolled in this academic year.">
+          {(d) => (
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={d.enrollment_by_class} dataKey="students" nameKey="name"
+                  cx="50%" cy="45%" innerRadius="48%" outerRadius="70%" paddingAngle={2}>
+                  {d.enrollment_by_class.map((entry, index) => (
+                    <Cell key={entry.classroom_id} fill={ENROLLMENT_COLORS[index % ENROLLMENT_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip contentStyle={tooltipStyle} formatter={(v) => [v, "Students"]} />
+                <Legend verticalAlign="bottom" height={36} />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
+
+        <ChartCard title="Student registrations by month" query={students}
+          description="New student records per month, January through the current month. Not affected by the year or term filter. UTC months."
+          isEmpty={(d) => !d.registrations.months.some((m) => m.count)} empty="No students were registered in the last 12 months.">
+          {(d) => (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={d.registrations.months.map((m) => ({ month: monthLabel(m.month), count: m.count }))}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
+                <XAxis dataKey="month" stroke={COLORS.axis} fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis allowDecimals={false} stroke={COLORS.axis} fontSize={12} tickLine={false} axisLine={false} width={40} />
+                <Tooltip cursor={{ fill: "#f1f5f9" }} contentStyle={tooltipStyle} formatter={(v) => [v, "Registrations"]} />
+                <Bar dataKey="count" fill={COLORS.primary} radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
       </div>
+
+      {/* Alerts */}
+      <Card className="border-slate-200 shadow-sm">
+        <CardHeader>
+          <CardTitle>Needs attention</CardTitle>
+          <CardDescription>Generated from current school data.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {!s ? (
+            summary.isError ? <ErrorBox message={(summary.error as Error).message} /> : <Skeleton className="h-16" />
+          ) : !alerts.length ? (
+            <p className="text-sm text-slate-500">Nothing needs attention right now.</p>
+          ) : (
+            <ul className="space-y-3">
+              {alerts.map((a) => <AlertRow key={a.type} alert={a} />)}
+            </ul>
+          )}
+          {s && (
+            <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
+              <ShieldCheck className="h-3.5 w-3.5" />{s.school_admins} school administrator{s.school_admins === 1 ? "" : "s"} · {s.guardians.total} guardians
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </AppLayout>
   );
 }
 
-function StatsCard({
-  title,
-  value,
-  change,
-  icon: Icon,
-  trend,
+const tooltipStyle = { backgroundColor: "white", borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 };
+
+function ChartCard<T>({
+  title, description, query, isEmpty, empty, children,
 }: {
   title: string;
-  value: string | number;
-  change: string;
-  icon: LucideIcon;
-  trend: "up" | "down" | "neutral";
+  description: string;
+  query: { data?: T; isError: boolean; error: unknown; isFetching: boolean };
+  isEmpty: (d: T) => boolean;
+  empty: string;
+  children: (d: T) => ReactNode;
 }) {
+  const d = query.data;
   return (
-    <Card className="shadow-sm border-slate-200 hover:shadow-md transition-shadow duration-200">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium text-slate-500">{title}</CardTitle>
-        <Icon className="h-4 w-4 text-slate-400" />
+    <Card className="border-slate-200 shadow-sm">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">{title}</CardTitle>
+        <CardDescription className="text-xs">{description}</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="text-2xl font-bold font-display text-slate-900">{value}</div>
-        <p className={`text-xs ${trend === 'up' ? 'text-emerald-600' : trend === 'down' ? 'text-red-600' : 'text-slate-500'} flex items-center mt-1`}>
-          {change}
-        </p>
+        <div className={`h-[260px] w-full ${query.isFetching && d ? "opacity-70" : ""}`} role="img" aria-label={title}>
+          {query.isError && !d ? (
+            <ErrorBox message={(query.error as Error).message} />
+          ) : !d ? (
+            <Skeleton className="h-full w-full" />
+          ) : isEmpty(d) ? (
+            <div className="flex h-full items-center justify-center text-sm text-slate-500">{empty}</div>
+          ) : (
+            children(d)
+          )}
+        </div>
       </CardContent>
     </Card>
   );
+}
+
+function StatsCard({
+  title, value, note, icon: Icon, tone = "neutral",
+}: { title: string; value: string | number; note: string; icon: LucideIcon; tone?: "neutral" | "bad" }) {
+  return (
+    <Card className="border-slate-200 shadow-sm">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium text-slate-500">{title}</CardTitle>
+        <Icon className="h-4 w-4 text-slate-400" aria-hidden />
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-bold font-display tabular-nums text-slate-900">{value}</div>
+        <p className={`mt-1 text-xs ${tone === "bad" ? "text-red-600" : "text-slate-500"}`}>{note}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AlertRow({ alert }: { alert: Alert }) {
+  const style = {
+    critical: { icon: AlertTriangle, cls: "bg-red-100 text-red-600" },
+    warning: { icon: CircleAlert, cls: "bg-amber-100 text-amber-700" },
+    info: { icon: Info, cls: "bg-sky-100 text-sky-700" },
+  }[alert.severity];
+  const Icon = style.icon;
+  return (
+    <li>
+      <Link href={alert.link} className="flex items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-slate-50">
+        <span className={`mt-0.5 rounded-full p-1 ${style.cls}`}><Icon className="h-4 w-4" aria-hidden /></span>
+        <span className="space-y-0.5">
+          <span className="block text-sm font-medium">
+            {alert.title}
+            {alert.amount && alert.currency && <span className="ml-2 font-normal text-slate-500">{formatMoney(alert.amount, alert.currency)}</span>}
+          </span>
+          <span className="block text-sm text-muted-foreground">{alert.message}</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function ErrorBox({ message }: { message: string }) {
+  return <div className="flex h-full min-h-16 items-center justify-center rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{message}</div>;
 }

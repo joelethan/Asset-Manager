@@ -21,6 +21,7 @@ import { getFallbackRoute } from "./lib/route-fallback";
 import { queryClient } from "./lib/queryClient";
 import ComingSoon from "./pages/ComingSoon";
 import FeeSetup from "./pages/Billing/FeeSetup";
+import { SHOW_BILLING } from "./lib/features";
 import InvoiceDetail from "./pages/Billing/InvoiceDetail";
 import Invoices from "./pages/Billing/Invoices";
 import BillingOverview from "./pages/Billing/BillingOverview";
@@ -101,12 +102,12 @@ function AppRouter() {
             <Route path="/subjects" component={Subjects} />
             <Route path="/guardians" component={Guardians} />
             <Route path="/system-users" component={SystemUsers} />
-            <Route path="/billing" component={BillingOverview} />
-            <Route path="/billing/setup" component={FeeSetup} />
-            <Route path="/billing/invoices" component={Invoices} />
-            <Route path="/billing/invoices/:id" component={InvoiceDetail} />
-            <Route path="/billing/payments" component={Payments} />
-            <Route path="/billing/receipts/:id" component={Receipt} />
+            {SHOW_BILLING && <Route path="/billing" component={BillingOverview} />}
+            {SHOW_BILLING && <Route path="/billing/setup" component={FeeSetup} />}
+            {SHOW_BILLING && <Route path="/billing/invoices" component={Invoices} />}
+            {SHOW_BILLING && <Route path="/billing/invoices/:id" component={InvoiceDetail} />}
+            {SHOW_BILLING && <Route path="/billing/payments" component={Payments} />}
+            {SHOW_BILLING && <Route path="/billing/receipts/:id" component={Receipt} />}
             <Route path="/coming-soon" component={ComingSoon} />
             {/* <Route path="/report-cards" component={ReportCards} /> */}
             {/* <Route path="/settings" component={Settings} /> */}

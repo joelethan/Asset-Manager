@@ -228,9 +228,22 @@ export const guardiansApi = {
     apiClient.post(`/students/${studentId}/guardians/messages`, data),
 };
 
+export type DashboardScopeParams = { yearId?: string; termId?: string };
+const dashboardQuery = (p: DashboardScopeParams) => {
+  const q = new URLSearchParams();
+  if (p.yearId) q.set("yearId", p.yearId);
+  if (p.termId) q.set("termId", p.termId);
+  const s = q.toString();
+  return s ? `?${s}` : "";
+};
+
 export const dashboardApi = {
-  getSchoolDashboard: (schoolId: string) =>
-    apiClient.get(`/dashboard/school/${schoolId}`),
+  summary: (schoolId: string, p: DashboardScopeParams) =>
+    apiClient.get(`/dashboard/school/${schoolId}/summary${dashboardQuery(p)}`),
+  finance: (schoolId: string, p: DashboardScopeParams) =>
+    apiClient.get(`/dashboard/school/${schoolId}/finance${dashboardQuery(p)}`),
+  students: (schoolId: string, p: DashboardScopeParams) =>
+    apiClient.get(`/dashboard/school/${schoolId}/students${dashboardQuery(p)}`),
 };
 
 export const adminApi = {

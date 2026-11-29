@@ -7,6 +7,7 @@ import { useTenant } from "@/context/TenantContext";
 import { studentsApi } from "@/lib/api";
 import React from "react";
 import { StudentStatement } from "../Billing/StudentStatement";
+import { SHOW_BILLING } from "@/lib/features";
 import { Controller, useForm } from "react-hook-form";
 
 const ViewStudent: React.FC = () => {
@@ -280,7 +281,7 @@ const ViewStudent: React.FC = () => {
                             </div>
                         </div>
                     )}
-                    {studentDetails.details?.id && !studentDetails.loading && (
+                    {SHOW_BILLING && studentDetails.details?.id && !studentDetails.loading && (
                         <div className="mt-6 w-full rounded-lg border border-slate-200 bg-white p-6 shadow">
                             <StudentStatement studentId={studentDetails.details.id} />
                         </div>

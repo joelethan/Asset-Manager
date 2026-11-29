@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { isBillingPath, SHOW_BILLING } from "@/lib/features";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -59,7 +60,7 @@ import { Link, useLocation } from "wouter";
 
 const appName = resolveAppName();
 
-const navigation = [
+const allNavigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Login", href: "/login", icon: UserIcon },
   { name: "Register", href: "/register", icon: UserPlus },
@@ -82,6 +83,9 @@ const navigation = [
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
+
+// Billing entries are dropped entirely when VITE_SHOW_BILLING=false.
+const navigation = SHOW_BILLING ? allNavigation : allNavigation.filter((item) => !isBillingPath(item.href));
 
 interface AppLayoutProps {
   children: ReactNode;
