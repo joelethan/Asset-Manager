@@ -56,8 +56,10 @@ import {
   PieChart,
   Receipt,
   Wallet,
-  Trash2
+  Trash2,
+  LifeBuoy
 } from "lucide-react";
+import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -84,6 +86,7 @@ const allNavigation = [
   // { name: "Report Cards", href: "/report-cards", icon: FileText },
   { name: "System Users", href: "/system-users", icon: Users },
   { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
+  { name: "Support", href: "/support", icon: LifeBuoy },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
@@ -458,6 +461,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
           </main>
         </div>
       </div>
+      {isAuthenticated && <ChatLauncher />}
     </SidebarProvider>
   );
 }

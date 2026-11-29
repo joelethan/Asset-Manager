@@ -411,3 +411,28 @@ export const billingApi = {
     return apiClient.download(`/schools/${schoolId}/billing/export/${kind}.csv${qs ? `?${qs}` : ""}`);
   },
 };
+
+/** "Ask Atom" chat (staff only). Answers stream as Server-Sent Events; see lib/chat-stream.ts. */
+export const assistantApi = {
+  startConversation: () => apiClient.post("/assistant/conversations"),
+  conversations: () => apiClient.get("/assistant/conversations"),
+  messages: (conversationId: string) => apiClient.get(`/assistant/conversations/${conversationId}/messages`),
+  ask: (conversationId: string, question: string, page: string, signal?: AbortSignal) =>
+    apiClient.request(`/assistant/conversations/${conversationId}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ question, page }),
+      headers: { Accept: "text/event-stream" },
+      signal,
+    }),
+  feedback: (messageId: string, helpful: boolean) =>
+    apiClient.post(`/assistant/messages/${messageId}/feedback`, { helpful }),
+};
+
+/** Support tickets: staff see their own (school admins: the school's); support sees all. */
+export const supportApi = {
+  list: (status?: string) => apiClient.get(`/support/tickets${status ? `?status=${status}` : ""}`),
+  get: (id: string) => apiClient.get(`/support/tickets/${id}`),
+  create: (data: { subject: string; description: string; category?: string }) => apiClient.post("/support/tickets", data),
+  update: (id: string, data: { status?: string; reply?: string; internal?: boolean }) =>
+    apiClient.patch(`/support/tickets/${id}`, data),
+};
