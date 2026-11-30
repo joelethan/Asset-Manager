@@ -1,15 +1,17 @@
 import { gradesApi } from "@/lib/api";
-import React, { useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 
 export interface Structure {
     years?: any[];
     terms?: any[];
     definitionsOptions?: any[];
+    subjectOptions?: any[];
     subjects?: any[];
 }
 
 interface StructureContextProps {
     structure: Structure | null;
+    structureSchoolId: string | null;
     isLoading: boolean;
     error: string | null;
     fetchStructure: (schoolId: string) => Promise<void>;
@@ -24,11 +26,17 @@ interface StructureContextProps {
         details: any;
     }>>;
     assessSelects: {
+        level: string;
+        subjectId: string;
+        componentId: string;
         yearId: string;
         termId: string;
         definitionId: string;
     };
     setAssessSelects: React.Dispatch<React.SetStateAction<{
+        level: string;
+        subjectId: string;
+        componentId: string;
         yearId: string;
         termId: string;
         definitionId: string;
@@ -106,6 +114,7 @@ const StructureContext = React.createContext<StructureContextProps | undefined>(
 export const StructureProvider = ({ children }: { children: React.ReactNode }) => {
     // State is only in memory, persists across navigation but not reloads
     const [structure, setStructure] = useState<Structure | null>(null);
+    const [structureSchoolId, setStructureSchoolId] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [studentDetails, setStudentDetails] = useState({
@@ -114,6 +123,9 @@ export const StructureProvider = ({ children }: { children: React.ReactNode }) =
         details: {},
     });
     const [assessSelects, setAssessSelects] = useState({
+        level: "",
+        subjectId: "",
+        componentId: "",
         yearId: "",
         termId: "",
         definitionId: "",
@@ -148,38 +160,44 @@ export const StructureProvider = ({ children }: { children: React.ReactNode }) =
     const [definitionsOptions, setDefinitionsOptions] = useState<any[]>([]);
     const [gradingStudents, setGradingStudents] = useState<any[]>([]);
     const [byStudentResult, setByStudentResult] = useState<any>(null);
-    const [byDefinitionResult, setByDefinitionResult] = useState<any>(null);
-    const [listAssessResult, setListAssessResult] = useState<any>(null);
+    const [byDefinitionResult, setByDefinitionResult] = useState<any>({});
+    const [listAssessResult, setListAssessResult] = useState<any[]>([]);
     const [activeStudentTab, setActiveStudentTab] = useState<string>("student-uploads");
+    const structureRequestId = useRef(0);
 
-    const fetchStructure = async (schoolId: string) => {
+    const fetchStructure = useCallback(async (schoolId: string) => {
         if (!schoolId) return;
+        const requestId = ++structureRequestId.current;
         setIsLoading(true);
         setError(null);
         try {
             const res = await gradesApi.getStructure(schoolId);
             if (!res.ok) throw new Error("Failed to fetch school structure");
             const data = await res.json();
+            if (requestId !== structureRequestId.current) return;
             setStructure({
                 years: data.years || [],
                 terms: data.terms || [],
                 definitionsOptions: data.classroomDefinitions || [],
                 subjects: data.subjects || []
             });
+            setStructureSchoolId(schoolId);
             setYearOptions(data.years || []);
             setDefinitionsOptions(data.classroomDefinitions || []);
             setSubjectOptions(data.subjects || []);
             setTermOptions(data.terms || []);
         } catch (err: any) {
+            if (requestId !== structureRequestId.current) return;
             setError(err?.message || "Failed to load school structure");
         } finally {
-            setIsLoading(false);
+            if (requestId === structureRequestId.current) setIsLoading(false);
         }
-    };
+    }, []);
 
     return (
         <StructureContext.Provider value={{
             structure,
+            structureSchoolId,
             isLoading,
             error,
             fetchStructure,
