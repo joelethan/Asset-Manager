@@ -56,10 +56,10 @@ import {
   PieChart,
   Receipt,
   Wallet,
-  Trash2,
-  LifeBuoy
+  Trash2
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
+import { TermsGate } from "@/components/legal/TermsGate";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -86,7 +86,6 @@ const allNavigation = [
   // { name: "Report Cards", href: "/report-cards", icon: FileText },
   { name: "System Users", href: "/system-users", icon: Users },
   { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
-  { name: "Support", href: "/support", icon: LifeBuoy },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
@@ -441,7 +440,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
 
           {/* Main Content Area */}
           <main className="flex-1 p-4 md:p-8 overflow-y-auto">
-            <div className="mx-auto w-full max-w-screen-2xl space-y-8 animate-in">
+            <div className="mx-auto w-full max-w-screen-2xl space-y-8 animate-fade-up">
               <div className={`space-y-1 print:hidden ${centered ? "text-center" : ""}`}>
                 <h1 className="text-3xl font-display font-bold text-slate-900">{title}</h1>
                 {description && <p className="text-slate-500 text-lg">{description}</p>}
@@ -454,6 +453,8 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
                   </p>
                   <Link href="/dashboard" className="mt-4 inline-block text-primary hover:underline">Go to dashboard</Link>
                 </div>
+              ) : isAuthenticated ? (
+                <TermsGate>{children}</TermsGate>
               ) : (
                 children
               )}

@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { ChatMarkdown } from "./ChatMarkdown";
 
 /** Roles that can use Ask Atom (the backend checks too). */
@@ -290,9 +290,6 @@ function ChatPanel({ role, onClose }: { role: string; onClose: () => void }) {
                     <LifeBuoy className="mt-0.5 h-4 w-4 shrink-0" />
                     <div>
                       <p className="font-medium">Ticket #{m.ticketNumber} shared with support</p>
-                      <Link href={`/support`} className="text-xs underline">
-                        View my tickets
-                      </Link>
                     </div>
                   </div>
                 )}

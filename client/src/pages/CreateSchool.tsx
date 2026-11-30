@@ -12,6 +12,9 @@ import { authApi, schoolsApi } from "@/lib/api";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
+import { SchoolTermsFields } from "@/components/legal/SchoolTermsFields";
+import { useCurrentLegalDocuments } from "@/components/legal/TermsGate";
+import { EMPTY_SCHOOL_TERMS, SCHOOL_DOCUMENT_TYPES, schoolTermsComplete, type SchoolTermsValue } from "@/lib/legal";
 import { useForm } from "react-hook-form";
 import { useLocation } from "wouter";
 import { z } from "zod";
@@ -53,6 +56,13 @@ export default function CreateSchool() {
   const [isResending, setIsResending] = useState(false);
   const [serverErrors, setServerErrors] = useState<string[]>([]);
   const [mainErrorMessage, setMainErrorMessage] = useState<string>("");
+  const legalDocs = useCurrentLegalDocuments();
+  const schoolDocs = (legalDocs.data ?? []).filter((d) => SCHOOL_DOCUMENT_TYPES.includes(d.type));
+  const privacyPolicy = legalDocs.data?.find((d) => d.type === "PRIVACY_POLICY");
+  // Once Atom's terms are published, a school is created only with them accepted
+  const needsTerms = schoolDocs.length > 0;
+  const [terms, setTerms] = useState<SchoolTermsValue>(EMPTY_SCHOOL_TERMS);
+  const termsReady = !needsTerms || schoolTermsComplete(terms);
 
   const handleResend = async () => {
     if (isResending) return;
@@ -76,7 +86,19 @@ export default function CreateSchool() {
     setServerErrors([]);
     setMainErrorMessage("");
     try {
-      const res = await schoolsApi.create(data);
+      const res = await schoolsApi.create({
+        ...data,
+        ...(needsTerms
+          ? {
+              terms: {
+                documentIds: schoolDocs.map((d) => d.id),
+                signatoryName: terms.signatoryName.trim(),
+                signatoryTitle: terms.signatoryTitle.trim(),
+                confirmedAuthority: terms.confirmedAuthority,
+              },
+            }
+          : {}),
+      });
       if (!res.ok) {
         let errors: string[] = [];
         let mainMsg = "Failed to create school";
@@ -241,7 +263,18 @@ export default function CreateSchool() {
                 {form.formState.errors.address && <p className="text-sm text-red-500">{form.formState.errors.address.message}</p>}
               </div>
 
-              <Button type="submit" disabled={form.formState.isSubmitting || profile?.emailVerified === false} className="w-full gap-2">
+              {needsTerms && (
+                <SchoolTermsFields
+                  schoolName={form.watch("name")}
+                  documents={schoolDocs}
+                  privacyPolicy={privacyPolicy}
+                  value={terms}
+                  onChange={setTerms}
+                  disabled={form.formState.isSubmitting}
+                />
+              )}
+
+              <Button type="submit" disabled={form.formState.isSubmitting || profile?.emailVerified === false || !termsReady || legalDocs.isLoading} className="w-full gap-2">
                 {form.formState.isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 {form.formState.isSubmitting ? "Creating..." : "Create School"}
               </Button>

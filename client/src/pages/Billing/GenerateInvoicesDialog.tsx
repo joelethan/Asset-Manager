@@ -91,7 +91,7 @@ export function GenerateInvoicesDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-4xl">
         <DialogHeader>
           <DialogTitle>Generate term invoices</DialogTitle>
           <DialogDescription>

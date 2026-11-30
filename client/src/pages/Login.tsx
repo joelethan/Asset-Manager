@@ -30,6 +30,8 @@ export default function Login() {
       password: "",
     },
   });
+  // Carried to Forgot password so the user doesn't retype it.
+  const loginEmail = form.watch("email")?.trim();
 
   async function onSubmit(values: LoginUserRequest) {
     setIsLoading(true);
@@ -169,7 +171,7 @@ export default function Login() {
                       {/* Placed after the input so Tab goes email → password → this link;
                           positioned to still sit beside the "Password" label. */}
                       <Link
-                        href="/forgot-password"
+                        href={`/forgot-password${loginEmail ? `?email=${encodeURIComponent(loginEmail)}` : ""}`}
                         className="absolute right-0 top-0 !mt-0 text-sm font-medium text-primary hover:underline"
                       >
                         Forgot password?

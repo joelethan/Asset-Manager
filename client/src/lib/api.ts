@@ -1,5 +1,18 @@
 import { actingSchoolHeader } from "./acting-school";
 
+/** Fired when the backend refuses a request because terms must be accepted (TermsGate listens). */
+export const TERMS_REQUIRED_EVENT = "atom:terms-required";
+function announceTermsBlock(res: Response) {
+  if (typeof window === "undefined") return;
+  res
+    .clone()
+    .json()
+    .then((p) => {
+      if (p?.error?.reason === "TERMS_NOT_ACCEPTED") window.dispatchEvent(new Event(TERMS_REQUIRED_EVENT));
+    })
+    .catch(() => undefined);
+}
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL as string) || "http://localhost:3000/api";
 
 export const apiClient = {
@@ -9,7 +22,7 @@ export const apiClient = {
   ): Promise<Response> {
     const url = `${baseUrl}${endpoint}`;
     const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-    return fetch(url, {
+    const res = await fetch(url, {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -19,6 +32,8 @@ export const apiClient = {
       },
       credentials: "include",
     });
+    if (res.status === 403) announceTermsBlock(res);
+    return res;
   },
 
   async get(endpoint: string) {
@@ -435,4 +450,13 @@ export const supportApi = {
   create: (data: { subject: string; description: string; category?: string }) => apiClient.post("/support/tickets", data),
   update: (id: string, data: { status?: string; reply?: string; internal?: boolean }) =>
     apiClient.patch(`/support/tickets/${id}`, data),
+};
+
+/** Atom's terms (Terms of Service, DPA, Privacy Policy, Acceptable Use Policy). */
+export const legalApi = {
+  current: () => apiClient.get("/legal/documents/current"),
+  status: () => apiClient.get("/legal/status"),
+  acceptForSchool: (data: { documentIds: string[]; signatoryName: string; signatoryTitle: string; confirmedAuthority: boolean }) =>
+    apiClient.post("/legal/school-acceptance", data),
+  acceptForUser: (documentIds: string[]) => apiClient.post("/legal/user-acceptance", { documentIds }),
 };

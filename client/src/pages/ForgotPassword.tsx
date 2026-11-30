@@ -15,46 +15,20 @@ import SetNewPassword from "./SetNewPassword";
 
 export default function ForgotPassword() {
   const query = new URLSearchParams(useSearch());
-  const rawToken = query.get("token");
-  const token = rawToken?.trim();
+  const token = query.get("token")?.trim();
 
-  if (token === null) return <RequestResetLink />;
-  if (!token) return <InvalidResetTokenState />;
+  // No token (or an empty one) means the user came to ask for a link, not to use one.
+  if (!token) return <RequestResetLink initialEmail={query.get("email")?.trim() ?? ""} />;
   return <SetNewPassword token={token} />;
 }
 
-function InvalidResetTokenState() {
-  return (
-    <AppLayout
-      title="Invalid reset link"
-      description="The reset link is missing or malformed."
-      breadcrumbs={[{ label: "Login", href: "/login" }, { label: "Forgot Password" }]}
-      centered
-    >
-      <div className="mx-auto max-w-md w-full">
-        <Card className="shadow-sm border-slate-200">
-          <CardHeader>
-            <CardTitle>Reset link unavailable</CardTitle>
-            <CardDescription>This link is invalid or incomplete. Request a fresh password reset below.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild className="w-full">
-              <Link href="/forgot-password">Request a new link</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    </AppLayout>
-  );
-}
-
-function RequestResetLink() {
+function RequestResetLink({ initialEmail }: { initialEmail: string }) {
   const [isLoading, setIsLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const form = useForm<ForgotPasswordRequest>({
     resolver: zodResolver(forgotPasswordSchema),
-    defaultValues: { email: "" },
+    defaultValues: { email: initialEmail },
   });
 
   async function onSubmit(values: ForgotPasswordRequest) {
