@@ -1,5 +1,21 @@
 # Fee & Billing Foundation Implementation Plan
 
+> **Progress: 44%** · 4 of 9 tasks done · auto-updated by `npm run plans:progress`
+
+
+## Progress tracker
+_Statuses checked against the code on 2026-11-29. Tick items here as work lands._
+
+- [x] M1: Schema and fee catalogue (migration applied to Neon)
+- [x] M2: Invoice generation, code complete
+- [ ] M2: Manual QA
+- [x] M3: Payments and receipts, code complete
+- [ ] M3: Manual QA
+- [x] M4: Reporting and integration, code complete
+- [ ] M4: QA with real data (totals reconcile)
+- [ ] M5: e2e and tenant-isolation tests, bulk generation performance check
+- [ ] M5: UAT with one real school's fee schedule
+
 ## Objective
 Build the first production-ready billing foundation so schools can define fee structures, generate invoices for students, record payments received, and see who owes what, without spreadsheets.
 

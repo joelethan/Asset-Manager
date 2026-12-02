@@ -30,6 +30,8 @@ export default function Login() {
       password: "",
     },
   });
+  // Carried to Forgot password so the user doesn't retype it.
+  const loginEmail = form.watch("email")?.trim();
 
   async function onSubmit(values: LoginUserRequest) {
     setIsLoading(true);
@@ -146,13 +148,8 @@ export default function Login() {
                   control={form.control}
                   name="password"
                   render={({ field }) => (
-                    <FormItem>
-                      <div className="flex items-center justify-between">
-                        <FormLabel>Password</FormLabel>
-                        <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
-                          Forgot password?
-                        </Link>
-                      </div>
+                    <FormItem className="relative">
+                      <FormLabel>Password</FormLabel>
                       <FormControl>
                         <div className="relative">
                           <Input
@@ -171,6 +168,14 @@ export default function Login() {
                           </button>
                         </div>
                       </FormControl>
+                      {/* Placed after the input so Tab goes email → password → this link;
+                          positioned to still sit beside the "Password" label. */}
+                      <Link
+                        href={`/forgot-password${loginEmail ? `?email=${encodeURIComponent(loginEmail)}` : ""}`}
+                        className="absolute right-0 top-0 !mt-0 text-sm font-medium text-primary hover:underline"
+                      >
+                        Forgot password?
+                      </Link>
                       <FormMessage />
                     </FormItem>
                   )}

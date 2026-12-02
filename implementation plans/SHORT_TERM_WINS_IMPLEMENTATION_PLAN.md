@@ -1,5 +1,17 @@
 # Short-Term Wins Implementation Plan
 
+> **Progress: 100%** · 5 of 5 tasks done · auto-updated by `npm run plans:progress`
+
+
+## Progress tracker
+_Statuses checked against the code on 2026-11-29. Tick items here as work lands._
+
+- [x] Win 1: Admin password reset flow (System Users → Reset link)
+- [x] Win 2: Auth flow cleanup (invalid/expired reset link pages, change password page)
+- [x] Win 3: Dashboard refresh behavior ("Refreshing…" with cached data)
+- [x] Win 4: Environment-based app branding (`lib/app-brand.ts`)
+- [x] Win 5: Placeholder routes cleaned up (`lib/route-fallback.ts`, unfinished menu items hidden)
+
 ## Objective
 
 Deliver a set of focused improvements that improve product readiness, reliability, and user confidence without waiting on the full billing system to be completed.

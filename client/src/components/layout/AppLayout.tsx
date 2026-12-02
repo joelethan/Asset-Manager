@@ -1,4 +1,7 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { isBillingPath, SHOW_BILLING } from "@/lib/features";
+import { canAccessRoute, roleLabel } from "@/lib/roles";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -52,14 +55,17 @@ import {
   Users,
   PieChart,
   Receipt,
-  Wallet
+  Wallet,
+  Trash2
 } from "lucide-react";
+import { ChatLauncher } from "@/components/chat/ChatLauncher";
+import { TermsGate } from "@/components/legal/TermsGate";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 
 const appName = resolveAppName();
 
-const navigation = [
+const allNavigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Login", href: "/login", icon: UserIcon },
   { name: "Register", href: "/register", icon: UserPlus },
@@ -79,9 +85,13 @@ const navigation = [
   { name: "Fee Setup", href: "/billing/setup", icon: Wallet },
   // { name: "Report Cards", href: "/report-cards", icon: FileText },
   { name: "System Users", href: "/system-users", icon: Users },
+  { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
+
+// Billing entries are dropped entirely when VITE_SHOW_BILLING=false.
+const navigation = SHOW_BILLING ? allNavigation : allNavigation.filter((item) => !isBillingPath(item.href));
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -95,6 +105,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
   const [location] = useLocation();
   const { tenants, selectedTenant, setSelectedTenant } = useTenant();
   const { isAuthenticated, profile, logout } = useProfile();
+  const currentRole = useCurrentRole();
   const hasMemberships = !!profile?.memberships?.length;
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -165,6 +176,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
 
                   // Check role visibility
                   if (item.roles && !item.roles.includes(user.role)) return null;
+                  if (isAuthenticated && !canAccessRoute(currentRole, item.href)) return null;
 
                   // Hide "Create School" link when user already has memberships
                   if (item.href === "/schools-create" && hasMemberships) return null;
@@ -215,6 +227,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
 
                   // Check role visibility
                   if (item.roles && !item.roles.includes(user.role)) return null;
+                  if (isAuthenticated && !canAccessRoute(currentRole, item.href)) return null;
 
                   // Hide "Create School" link when user already has memberships
                   if (item.href === "/schools-create" && hasMemberships) return null;
@@ -253,7 +266,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
                         </Avatar>
                         <div className="grid flex-1 text-left text-sm leading-tight">
                           <span className="truncate font-semibold">{user.name}</span>
-                          <span className="truncate text-xs">{user.email}</span>
+                          <span className="truncate text-xs">{user.email}{currentRole ? ` · ${roleLabel(currentRole)}` : ""}</span>
                         </div>
                         <ChevronsUpDown className="ml-auto size-4" />
                       </SidebarMenuButton>
@@ -427,16 +440,29 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
 
           {/* Main Content Area */}
           <main className="flex-1 p-4 md:p-8 overflow-y-auto">
-            <div className="mx-auto w-full max-w-screen-2xl space-y-8 animate-in">
+            <div className="mx-auto w-full max-w-screen-2xl space-y-8 animate-fade-up">
               <div className={`space-y-1 print:hidden ${centered ? "text-center" : ""}`}>
                 <h1 className="text-3xl font-display font-bold text-slate-900">{title}</h1>
                 {description && <p className="text-slate-500 text-lg">{description}</p>}
               </div>
-              {children}
+              {isAuthenticated && profile && !canAccessRoute(currentRole, location) ? (
+                <div className="rounded-lg border border-slate-200 bg-white p-8 text-center">
+                  <h2 className="text-lg font-semibold text-slate-900">You don't have access to this page</h2>
+                  <p className="mt-1 text-slate-500">
+                    Your role here ({roleLabel(currentRole)}) can't open this section. Ask your school admin if you need access.
+                  </p>
+                  <Link href="/dashboard" className="mt-4 inline-block text-primary hover:underline">Go to dashboard</Link>
+                </div>
+              ) : isAuthenticated ? (
+                <TermsGate>{children}</TermsGate>
+              ) : (
+                children
+              )}
             </div>
           </main>
         </div>
       </div>
+      {isAuthenticated && <ChatLauncher />}
     </SidebarProvider>
   );
 }

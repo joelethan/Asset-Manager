@@ -398,7 +398,7 @@ function EditDraftDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-4xl">
         <DialogHeader>
           <DialogTitle>Edit draft invoice</DialogTitle>
           <DialogDescription>Add manual lines (for example an opening balance or a one-off charge), adjust amounts, or remove fees.</DialogDescription>
