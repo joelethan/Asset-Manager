@@ -19,7 +19,7 @@ export default function ForgotPassword() {
 
   // No token (or an empty one) means the user came to ask for a link, not to use one.
   if (!token) return <RequestResetLink initialEmail={query.get("email")?.trim() ?? ""} />;
-  return <SetNewPassword token={token} />;
+  return <SetNewPassword token={token} invite={query.get("invite") === "1"} />;
 }
 
 function RequestResetLink({ initialEmail }: { initialEmail: string }) {

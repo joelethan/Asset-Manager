@@ -106,8 +106,8 @@ export const authApi = {
   resendVerification: () => apiClient.post("/auth/resend-verification"),
   forgotPassword: (email: string) =>
     apiClient.post("/auth/forgot-password", { email }),
-  resetPassword: (token: string, newPassword: string) =>
-    apiClient.post("/auth/reset-password", { token, newPassword }),
+  resetPassword: (token: string, newPassword: string, legalDocumentIds?: string[]) =>
+    apiClient.post("/auth/reset-password", { token, newPassword, ...(legalDocumentIds?.length ? { legalDocumentIds } : {}) }),
   changePassword: (currentPassword: string, newPassword: string) =>
     apiClient.post("/auth/change-password", { currentPassword, newPassword }),
 };

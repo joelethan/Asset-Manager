@@ -37,6 +37,9 @@ export interface LegalStatus {
 /** Accepted for the school by its admin. */
 export const SCHOOL_DOCUMENT_TYPES: LegalDocumentType[] = ["TERMS_OF_SERVICE", "DPA"];
 
+/** Accepted by each staff user for themselves. */
+export const USER_DOCUMENT_TYPES: LegalDocumentType[] = ["ACCEPTABLE_USE", "PRIVACY_POLICY"];
+
 export interface SchoolTermsValue {
   signatoryName: string;
   signatoryTitle: string;

@@ -1,3 +1,5 @@
+import { useUserLegalDocuments } from "@/components/legal/legal-queries";
+import { UserTermsField } from "@/components/legal/UserTermsField";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -26,6 +28,9 @@ export default function Register() {
   const [isLoading, setIsLoading] = useState(false);
   const [serverErrors, setServerErrors] = useState<(ErrorDetail | string)[]>([]);
   const { setProfile, setIsAuthenticated } = useProfile();
+  // Self-registered admins accept the user-level terms here; the school's come on Create School
+  const userTerms = useUserLegalDocuments();
+  const [acceptsTerms, setAcceptsTerms] = useState(false);
   const form = useForm<RegisterUserRequest>({
     resolver: zodResolver(registerUserSchema),
     defaultValues: {
@@ -41,7 +46,10 @@ export default function Register() {
     setIsLoading(true);
     setServerErrors([]);
     try {
-      const res = await authApi.register(values);
+      const res = await authApi.register({
+        ...values,
+        ...(userTerms.required ? { legalDocumentIds: userTerms.documents.map((d) => d.id) } : {}),
+      });
       const data = await res.json();
 
       if (!res.ok) {
@@ -218,14 +226,28 @@ export default function Register() {
                   )}
                 />
 
+                {userTerms.required && (
+                  <UserTermsField
+                    documents={userTerms.documents}
+                    checked={acceptsTerms}
+                    onChange={setAcceptsTerms}
+                    disabled={isLoading}
+                  />
+                )}
+
                 <div className="flex gap-3 pt-4">
                   <Button type="button" variant="outline" onClick={() => {
                     form.reset();
+                    setAcceptsTerms(false);
                     setServerErrors([]);
                   }} disabled={isLoading} className="flex-1">
                     Reset
                   </Button>
-                  <Button type="submit" disabled={isLoading} className="flex-1">
+                  <Button
+                    type="submit"
+                    disabled={isLoading || userTerms.isLoading || (userTerms.required && !acceptsTerms)}
+                    className="flex-1"
+                  >
                     {isLoading ? "Registering..." : "Register User"}
                   </Button>
                 </div>

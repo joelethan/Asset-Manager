@@ -272,7 +272,7 @@ export default function SystemUsers() {
                                                             disabled={resettingUserId === u.id}
                                                             className="inline-flex items-center gap-2"
                                                         >
-                                                            <Mail className="h-3.5 w-3.5" />
+                                                            {resettingUserId === u.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
                                                             {resettingUserId === u.id ? "Sending..." : "Reset link"}
                                                         </Button>
                                                         {isSchoolAdmin && (
@@ -379,7 +379,7 @@ export default function SystemUsers() {
                                                                 disabled={resettingUserId === u.id}
                                                                 className="inline-flex items-center gap-2"
                                                             >
-                                                                <RotateCcw className="h-3.5 w-3.5" />
+                                                                {resettingUserId === u.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
                                                                 {resettingUserId === u.id ? "Sending..." : "Reset link"}
                                                             </Button>
                                                         </td>

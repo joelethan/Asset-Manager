@@ -48,9 +48,14 @@ export function AddUserDialog({
 }) {
   const [form, setForm] = useState(emptyForm(roles[0].value));
   const [saving, setSaving] = useState(false);
+  // Shown inside the dialog: the page's status message is hidden behind it while it's open
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setForm(emptyForm(roles[0].value));
+    if (open) {
+      setForm(emptyForm(roles[0].value));
+      setError(null);
+    }
   }, [open]);
 
   const close = () => {
@@ -61,6 +66,7 @@ export function AddUserDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError(null);
     try {
       const res = await usersApi.create({
         firstName: form.firstName.trim(),
@@ -104,7 +110,7 @@ export function AddUserDialog({
       });
       close();
     } catch (err) {
-      onStatus({ type: "error", text: err instanceof Error ? err.message : "Unable to add this person." });
+      setError(err instanceof Error ? err.message : "Unable to add this person.");
     } finally {
       setSaving(false);
     }
@@ -156,6 +162,11 @@ export function AddUserDialog({
               </Select>
               <p className="text-xs text-slate-500">{roles.find((r) => r.value === form.role)?.description}</p>
             </div>
+          )}
+          {error && (
+            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </p>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

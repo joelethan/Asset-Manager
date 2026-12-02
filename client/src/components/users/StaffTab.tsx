@@ -18,7 +18,7 @@ import { AddUserDialog } from "./AddUserDialog";
 import { EditRoleDialog } from "./EditRoleDialog";
 import { ReasonDialog } from "./ReasonDialog";
 import { roleLabel, STAFF_ROLE_OPTIONS } from "@/lib/roles";
-import { UserPlus } from "lucide-react";
+import { Loader2, UserPlus } from "lucide-react";
 import { useProfile } from "@/context/ProfileContext";
 import { fetchJson, REFRESH_ON_OPEN } from "@/lib/fetch-json";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,12 +63,21 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
     );
   }, [staff, search]);
 
+  // Sending can take a few seconds (the email is sent before the request returns)
+  const [resendingId, setResendingId] = useState<string | null>(null);
   const resend = async (u: StaffUser) => {
-    const res = await adminApi.triggerUserPasswordReset(u.id);
-    onStatus({
-      type: res.ok ? "success" : "error",
-      text: res.ok ? `Reset link sent to ${u.email}.` : "Unable to send reset email.",
-    });
+    setResendingId(u.id);
+    try {
+      const res = await adminApi.triggerUserPasswordReset(u.id);
+      onStatus({
+        type: res.ok ? "success" : "error",
+        text: res.ok ? `Reset link sent to ${u.email}.` : "Unable to send reset email.",
+      });
+    } catch {
+      onStatus({ type: "error", text: "Unable to send reset email." });
+    } finally {
+      setResendingId(null);
+    }
   };
 
   // Remove from school (membership only). Not allowed for yourself or the school's last admin.
@@ -171,8 +180,16 @@ export function StaffTab({ onStatus }: { onStatus: (s: { type: "success" | "erro
                     <td className="px-3 py-2">{u.is_active ? "Active" : "Inactive"}</td>
                     <td className="px-3 py-2">{new Date(u.created_at).toLocaleDateString()}</td>
                     <td className="px-3 py-2 text-right space-x-2 whitespace-nowrap">
-                      <Button type="button" variant="outline" size="sm" onClick={() => resend(u)}>
-                        Reset link
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => resend(u)}
+                        disabled={resendingId === u.id}
+                        className="inline-flex items-center gap-2"
+                      >
+                        {resendingId === u.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        {resendingId === u.id ? "Sending..." : "Reset link"}
                       </Button>
                       {!isSupport && u.id !== profile?.id && (
                         <Button type="button" variant="outline" size="sm" onClick={() => setEditing(u)}>
