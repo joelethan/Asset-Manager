@@ -48,9 +48,20 @@ export async function readChatStream(res: Response, onEvent: (e: ChatEvent) => v
   for (const e of parse(decoder.decode() + "\n\n")) onEvent(e);
 }
 
-/** Error text from a non-2xx JSON response (Nest sends { message }). */
+/**
+ * Error text from a non-2xx JSON response. The backend's filter sends
+ * { error: { message, errors? } }; plain Nest sends { message }.
+ * Validation errors are listed instead of the generic "There were validation errors…".
+ */
 export async function errorMessage(res: Response, fallback: string) {
   const payload = await res.json().catch(() => ({}));
-  const msg = Array.isArray(payload?.message) ? payload.message.join(", ") : payload?.message;
+  const err = payload?.error;
+  const list = (Array.isArray(err?.errors) ? err.errors : [])
+    .map((e: unknown) => (typeof e === "string" ? e : (e as { message?: string })?.message))
+    .filter((m: unknown): m is string => typeof m === "string" && !!m);
+  if (list.length) return list.join(". ");
+  const msg =
+    (typeof err === "object" && err ? err.message : undefined) ??
+    (Array.isArray(payload?.message) ? payload.message.join(", ") : payload?.message);
   return (typeof msg === "string" && msg) || fallback;
 }

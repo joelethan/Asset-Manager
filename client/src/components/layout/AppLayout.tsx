@@ -62,6 +62,7 @@ import {
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
 import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner";
+import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -355,6 +356,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
             <div className="ml-auto flex items-center gap-4">
               {isAuthenticated ? (
                 <>
+                  <SubscriptionBadge />
                   {tenants && tenants.length > 1 ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20">

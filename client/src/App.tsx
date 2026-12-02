@@ -1,6 +1,7 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProfileProvider, useProfile } from "@/context/ProfileContext";
 import { TenantProvider } from "@/context/TenantContext";
+import VerifyEmail from "@/pages/VerifyEmail";
 import AcademicStructure from "@/pages/AcademicStructure";
 import Classes from "@/pages/Classes";
 import CreateSchool from "@/pages/CreateSchool";
@@ -79,6 +80,9 @@ function AppRouter() {
         <Route path="/forgot-password">
           <PublicRoute component={ForgotPassword} />
         </Route>
+
+        {/* The email verification link lands here, logged in or not */}
+        <Route path="/verify-email" component={VerifyEmail} />
 
         {/* Any logged-in user can change their password; logged-out users fall through to /login */}
         {isAuthenticated && <Route path="/reset-password" component={ResetPassword} />}
