@@ -1,0 +1,55 @@
+/** Shapes from the backend's subscription endpoints (atom-school-management, subscriptions plan). */
+export type SubscriptionStatus = "TRIALING" | "ACTIVE" | "PAST_DUE" | "SUSPENDED" | "CANCELED";
+
+export interface SubscriptionPlan {
+  id: string;
+  code: string;
+  name: string;
+  price: string;
+  currency: string;
+  interval_months: number;
+  is_active: boolean;
+}
+
+export interface SchoolSubscription {
+  effective_status: SubscriptionStatus;
+  access: "FULL" | "READ_ONLY";
+  entitlement_ends_at: string;
+  grace_ends_at: string;
+  days_left: number;
+  grace_days_left: number | null;
+  trial_ends_at: string;
+  current_period_end: string | null;
+  plan: SubscriptionPlan | null;
+  /** Whether read-only is actually applied (SUBSCRIPTION_ENFORCEMENT on the backend) */
+  enforced?: boolean;
+}
+
+export interface PlatformSubscriptionRow extends SchoolSubscription {
+  school: { id: string; name: string; code: string | null };
+  plan_name: string | null;
+}
+
+export const MANUAL_PAYMENT_METHODS = [
+  { value: "BANK_TRANSFER", label: "Bank transfer" },
+  { value: "MOBILE_MONEY", label: "Mobile money (outside the app)" },
+  { value: "CASH", label: "Cash" },
+  { value: "CHEQUE", label: "Cheque" },
+  { value: "OTHER", label: "Other" },
+] as const;
+
+export const STATUS_LABEL: Record<SubscriptionStatus, string> = {
+  TRIALING: "Free trial",
+  ACTIVE: "Active",
+  PAST_DUE: "Past due (grace)",
+  SUSPENDED: "Read-only",
+  CANCELED: "Canceled",
+};
+
+/** "UGX 750,000" */
+export const formatMoney = (amount: string | number, currency: string) =>
+  `${currency} ${Number(amount).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+
+/** True when a backend error body is a read-only refusal. */
+export const isReadOnlyError = (payload: unknown) =>
+  (payload as { error?: { reason?: string } })?.error?.reason === "SUBSCRIPTION_READ_ONLY";

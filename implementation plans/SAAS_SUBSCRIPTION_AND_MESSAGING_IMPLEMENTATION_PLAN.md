@@ -84,15 +84,26 @@ These are separate products and financial ledgers. This plan does not change or 
 
 ## Phase 4: Expiry, Nonpayment, and Service Restriction
 
-- [ ] Implement a centralized subscription access policy in the authenticated request path; avoid ad hoc expiry checks across business services.
-- [ ] Define the behavior for trial expiry, unpaid renewal, grace-period expiry, cancellation, and restored payment.
-- [ ] Keep login, subscription status, payment/retry, and support/recovery paths available while a school is restricted.
-- [ ] Decide whether school users retain read-only access during grace or after suspension; preserve school data and never treat suspension as deletion.
-- [ ] Add a scheduled, repeat-safe process to advance expired subscriptions and trigger reminders. A late successful payment must restore access safely.
-- [ ] Return a clear restriction response and show the reason and recovery action in the frontend.
-- [ ] Test access policy for each role and confirm a suspended school cannot use protected app features while recovery remains possible.
+**Status (2026-12-02): built and tested, switched off.** Backend branch `ft-subscription-enforcement` (atom-school-management), frontend branch `ft-subscription-enforcement` (Asset-Manager, on top of `ft-staff-roles`). Checked end to end on the test database: read-only refuses changes, a manual payment reactivates at once, a duplicate reference is refused.
 
-**Exit criteria:** trial expiry and nonpayment reliably trigger the agreed restriction, and confirmed payment restores service without manual database changes.
+- **Switch:** `SUBSCRIPTION_ENFORCEMENT` (default off). Status, banners, reminders and manual payments work either way; only the read-only block waits for the switch. Turn it on once schools can pay.
+- **Where:** `SubscriptionsService.assertWritable`, called from `JwtStrategy` next to the terms check, with a 60-second per-school cache (cleared on payment or trial extension in the same instance).
+- **Read-only:** `GET`/`HEAD`/`OPTIONS` always pass. Writes are refused with 403 `SUBSCRIPTION_READ_ONLY`, except `/auth`, `/legal`, `/assistant`, `/support`, `/schools/:id/subscription` and `/internal`. Support (`SUPER_ADMIN`) is never blocked.
+- **Daily job** (in `GET /internal/jobs/daily-cleanup`): updates stored statuses and emails School Admins 7 days and 1 day before the end, on the end day, and on the day the school turns read-only. Each reminder is recorded in the audit log (`REMINDER_SENT` with a key per end date) and never sent twice.
+- **Manual payment (added, not in the original plan):** `POST /platform/subscriptions/:schoolId/manual-payment` (support only): plan, periods, method (bank transfer, cash, mobile money, cheque, other), reference, optional amount, note. The period starts when the current trial or paid period ends (no days lost by paying early), or now if that has passed. The same reference can't be recorded twice. Audited as `MANUAL_PAYMENT_RECORDED`. Frontend: **Subscriptions** page for support with **Record payment**.
+- **Plans seeded** (migration `20261202130000_seed_subscription_plans`): Starter, Standard and Premium, monthly and per term, at the Phase 4b prices. Limits and credits are still Phase 4b.
+- **Migrations:** `20261202120000_manual_subscription_payments` (provider `MANUAL`, optional `payer_phone`, `payment_method`, `note`) and the plan seed. Applied to the test database only.
+
+- [x] Implement a centralized subscription access policy in the authenticated request path; avoid ad hoc expiry checks across business services.
+- [x] Define the behavior for trial expiry, unpaid renewal, grace-period expiry, cancellation, and restored payment.
+- [x] Keep login, subscription status, payment/retry, and support/recovery paths available while a school is restricted.
+- [x] Decide whether school users retain read-only access during grace or after suspension; preserve school data and never treat suspension as deletion. *(Full access during grace; read-only after; nothing deleted.)*
+- [x] Add a scheduled, repeat-safe process to advance expired subscriptions and trigger reminders. A late successful payment must restore access safely.
+- [x] Return a clear restriction response and show the reason and recovery action in the frontend. *(Banner for School Admins; a message for anyone whose change is refused. Renewal is "contact support" until in-app payment exists.)*
+- [x] Test access policy for each role and confirm a suspended school cannot use protected app features while recovery remains possible.
+- [x] Support can record a payment received outside the app (manual payment), so a school can renew before mobile money exists.
+- [ ] Check in the browser: banner states, the refusal message, Record payment
+- [ ] Turn on `SUBSCRIPTION_ENFORCEMENT` in production once schools have a way to pay (manual payments are enough)
 
 ## Phase 4b: Plans, Limits and Message Credits
 
@@ -157,7 +168,7 @@ Decided 2026-11-29. Each plan comes with limits (message credits, Ask Atom quest
 
 ### Tasks
 
-- [ ] Add plan entitlements to `SubscriptionPlan`: `monthly_message_credits`, `monthly_chat_questions`, `max_students` (nullable), and feature flags (`whatsapp`, `assistant_data_tools`, `priority_support`). Seed Starter, Standard and Premium with the prices above (monthly and term)
+- [ ] Add plan entitlements to `SubscriptionPlan`: `monthly_message_credits`, `monthly_chat_questions`, `max_students` (nullable), and feature flags (`whatsapp`, `assistant_data_tools`, `priority_support`). *(The six plans and prices are already seeded with Phase 4; the entitlement columns are still to add.)*
 - [ ] `EntitlementsService.forSchool(schoolId)`: the school's plan limits and features (trial = Standard features); one place every feature check uses
 - [ ] **Credit ledger** (`subscription_mgt.CreditLedgerEntry`): school, amount (+/-), kind (`MONTHLY_ALLOWANCE`, `ALLOWANCE_EXPIRED`, `TOPUP`, `RESERVE`, `RELEASE`, `SPEND`, `ADJUSTMENT`), bucket (`ALLOWANCE` or `TOPUP`), message/payment reference, actor, reason. Balance = sum; never update rows in place. `ADJUSTMENT` needs a reason (support only)
 - [ ] Monthly job (in the daily cleanup cron): expire last month's unused allowance and add the new month's, once per school per month (idempotent)

@@ -56,10 +56,12 @@ import {
   PieChart,
   Receipt,
   Wallet,
-  Trash2
+  Trash2,
+  CreditCard
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
+import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -86,6 +88,7 @@ const allNavigation = [
   // { name: "Report Cards", href: "/report-cards", icon: FileText },
   { name: "System Users", href: "/system-users", icon: Users },
   { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
+  { name: "Subscriptions", href: "/platform/subscriptions", icon: CreditCard },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
@@ -454,7 +457,10 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
                   <Link href="/dashboard" className="mt-4 inline-block text-primary hover:underline">Go to dashboard</Link>
                 </div>
               ) : isAuthenticated ? (
-                <TermsGate>{children}</TermsGate>
+                <>
+                  <SubscriptionBanner />
+                  <TermsGate>{children}</TermsGate>
+                </>
               ) : (
                 children
               )}
