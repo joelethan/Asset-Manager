@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/chat-stream";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -70,8 +71,7 @@ export default function CreateSchool() {
     try {
       const res = await authApi.resendVerification();
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "Failed to resend verification email" }));
-        toast({ variant: "destructive", title: "Error", description: err.message || "Failed to resend verification email" });
+        toast({ variant: "destructive", title: "Couldn't resend", description: await errorMessage(res, "Failed to resend verification email") });
         return;
       }
       toast({ title: "Verification sent", description: "A verification email has been sent. Check your inbox." });
@@ -239,7 +239,7 @@ export default function CreateSchool() {
                     <SelectContent>
                       <SelectItem value="PRIMARY_SCHOOL">Primary School</SelectItem>
                       <SelectItem value="SECONDARY_SCHOOL">Secondary School</SelectItem>
-                      <SelectItem value="UNIVERSITY">University</SelectItem>
+                      {/* <SelectItem value="UNIVERSITY">University</SelectItem> */}
                     </SelectContent>
                   </Select>
                   {form.formState.errors.institutionType && <p className="text-sm text-red-500">{form.formState.errors.institutionType.message}</p>}
