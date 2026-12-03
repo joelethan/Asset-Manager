@@ -471,6 +471,7 @@ export const legalApi = {
 export const subscriptionApi = {
   forSchool: (schoolId: string) => apiClient.get(`/schools/${schoolId}/subscription`),
   usage: (schoolId: string) => apiClient.get(`/schools/${schoolId}/usage`),
+  credits: (schoolId: string) => apiClient.get(`/schools/${schoolId}/credits`),
   list: (params: { status?: string; search?: string; page?: number; pageSize?: number } = {}) => {
     const q = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => v !== undefined && v !== "" && q.set(k, String(v)));

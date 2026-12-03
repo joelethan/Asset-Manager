@@ -2,7 +2,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useCurrentRole, useTenant } from "@/context/TenantContext";
 import { subscriptionApi } from "@/lib/api";
 import { fetchJson } from "@/lib/fetch-json";
-import { formatMoney, STATUS_LABEL, type SchoolSubscription, type SchoolUsage } from "@/lib/subscription";
+import { formatMoney, STATUS_LABEL, type SchoolSubscription, type SchoolCredits, type SchoolUsage } from "@/lib/subscription";
 import { useQuery } from "@tanstack/react-query";
 import { CreditCard } from "lucide-react";
 import { useState } from "react";
@@ -41,8 +41,16 @@ export function SubscriptionBadge() {
     staleTime: 60 * 1000,
     retry: false,
   });
+  const credits = useQuery({
+    queryKey: ["subscription", "credits", schoolId],
+    queryFn: () => fetchJson<SchoolCredits>(subscriptionApi.credits(schoolId!)),
+    enabled: open && !!schoolId && isAdmin,
+    staleTime: 60 * 1000,
+    retry: false,
+  });
   if (!isAdmin || !s) return null;
   const u = usage.data;
+  const c = credits.data;
   const num = (n: number) => n.toLocaleString();
 
   const label = s.effective_status === "TRIALING" ? "Free trial" : (s.plan?.name ?? STATUS_LABEL[s.effective_status]);
@@ -90,7 +98,19 @@ export function SubscriptionBadge() {
                   : `${num(u.chat_questions.used)} of ${num(u.chat_questions.limit)} questions`}
               </dd>
               <dt className="text-slate-500">Message credits</dt>
-              <dd className="text-slate-900">{num(u.entitlements.monthly_message_credits)} a month</dd>
+              <dd className="text-slate-900">
+                {c ? (
+                  <>
+                    {num(c.balance.total)} left
+                    <span className="block text-xs text-slate-500">
+                      {num(c.balance.allowance)} from this month's {num(c.this_month.allowance)}
+                      {c.balance.topup > 0 ? ` + ${num(c.balance.topup)} bought` : ""} · {num(c.this_month.used)} used
+                    </span>
+                  </>
+                ) : (
+                  `${num(u.entitlements.monthly_message_credits)} a month`
+                )}
+              </dd>
               <dt className="text-slate-500">WhatsApp</dt>
               <dd className="text-slate-900">{u.entitlements.features.whatsapp ? "Included" : "Not on this plan"}</dd>
               <dt className="text-slate-500">Resets</dt>

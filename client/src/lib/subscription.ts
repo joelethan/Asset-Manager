@@ -39,6 +39,14 @@ export interface SchoolUsage {
   chat_questions: { used: number; limit: number | null };
 }
 
+/** GET /schools/:id/credits: message credits (allowance is used first and expires monthly; top-ups never expire). */
+export interface SchoolCredits {
+  balance: { allowance: number; topup: number; total: number };
+  held: number;
+  this_month: { allowance: number; used: number; resets_at: string };
+  history: { id: string; amount: number; kind: string; bucket: "ALLOWANCE" | "TOPUP"; reference: string | null; reason: string | null; created_at: string }[];
+}
+
 export interface PlatformSubscriptionRow extends SchoolSubscription {
   school: { id: string; name: string; code: string | null };
   plan_name: string | null;
