@@ -37,6 +37,9 @@ export interface SchoolUsage {
   };
   period: { start: string; resets_at: string };
   chat_questions: { used: number; limit: number | null };
+  /** 80% / 100% of this month's message credits or Ask Atom questions */
+  warnings: { kind: "CREDITS" | "CHAT"; level: 80 | 100; used: number; limit: number }[];
+  has_topup: boolean;
 }
 
 /** GET /schools/:id/credits: message credits (allowance is used first and expires monthly; top-ups never expire). */

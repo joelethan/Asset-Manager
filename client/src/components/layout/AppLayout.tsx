@@ -62,6 +62,7 @@ import {
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
 import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner";
+import { UsageBanner } from "@/components/subscription/UsageBanner";
 import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -461,6 +462,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
               ) : isAuthenticated ? (
                 <>
                   <SubscriptionBanner />
+                  <UsageBanner />
                   <TermsGate>{children}</TermsGate>
                 </>
               ) : (
