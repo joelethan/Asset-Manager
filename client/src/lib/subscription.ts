@@ -25,6 +25,20 @@ export interface SchoolSubscription {
   enforced?: boolean;
 }
 
+/** GET /schools/:id/usage: what the plan allows and this month's use. */
+export interface SchoolUsage {
+  entitlements: {
+    source: "TRIAL" | "PLAN" | "NONE";
+    plan_name: string | null;
+    monthly_message_credits: number;
+    monthly_chat_questions: number | null;
+    max_students: number | null;
+    features: { whatsapp: boolean; assistant_data: boolean; priority_support: boolean };
+  };
+  period: { start: string; resets_at: string };
+  chat_questions: { used: number; limit: number | null };
+}
+
 export interface PlatformSubscriptionRow extends SchoolSubscription {
   school: { id: string; name: string; code: string | null };
   plan_name: string | null;

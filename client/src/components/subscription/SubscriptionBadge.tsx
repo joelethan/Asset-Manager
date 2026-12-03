@@ -2,9 +2,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useCurrentRole, useTenant } from "@/context/TenantContext";
 import { subscriptionApi } from "@/lib/api";
 import { fetchJson } from "@/lib/fetch-json";
-import { formatMoney, STATUS_LABEL, type SchoolSubscription } from "@/lib/subscription";
+import { formatMoney, STATUS_LABEL, type SchoolSubscription, type SchoolUsage } from "@/lib/subscription";
 import { useQuery } from "@tanstack/react-query";
 import { CreditCard } from "lucide-react";
+import { useState } from "react";
 import { SUBSCRIPTION_KEY } from "./SubscriptionBanner";
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
@@ -31,13 +32,24 @@ export function SubscriptionBadge() {
     staleTime: 10 * 60 * 1000,
     retry: false,
   });
+  // Plan limits and this month's use; fetched only when the panel is opened
+  const [open, setOpen] = useState(false);
+  const usage = useQuery({
+    queryKey: ["subscription", "usage", schoolId],
+    queryFn: () => fetchJson<SchoolUsage>(subscriptionApi.usage(schoolId!)),
+    enabled: open && !!schoolId && isAdmin,
+    staleTime: 60 * 1000,
+    retry: false,
+  });
   if (!isAdmin || !s) return null;
+  const u = usage.data;
+  const num = (n: number) => n.toLocaleString();
 
   const label = s.effective_status === "TRIALING" ? "Free trial" : (s.plan?.name ?? STATUS_LABEL[s.effective_status]);
   const ends = s.effective_status === "PAST_DUE" ? s.grace_ends_at : s.entitlement_ends_at;
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 ${TONE[s.effective_status]}`}
       >
@@ -67,6 +79,25 @@ export function SubscriptionBadge() {
             )}
           </dd>
         </dl>
+        {u && (
+          <>
+            <p className="mt-4 font-semibold text-slate-900">This month</p>
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
+              <dt className="text-slate-500">Ask Atom</dt>
+              <dd className="text-slate-900">
+                {u.chat_questions.limit == null
+                  ? `${num(u.chat_questions.used)} questions`
+                  : `${num(u.chat_questions.used)} of ${num(u.chat_questions.limit)} questions`}
+              </dd>
+              <dt className="text-slate-500">Message credits</dt>
+              <dd className="text-slate-900">{num(u.entitlements.monthly_message_credits)} a month</dd>
+              <dt className="text-slate-500">WhatsApp</dt>
+              <dd className="text-slate-900">{u.entitlements.features.whatsapp ? "Included" : "Not on this plan"}</dd>
+              <dt className="text-slate-500">Resets</dt>
+              <dd className="text-slate-900">{fmt(u.period.resets_at)}</dd>
+            </dl>
+          </>
+        )}
       </PopoverContent>
     </Popover>
   );

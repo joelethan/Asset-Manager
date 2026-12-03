@@ -169,16 +169,16 @@ Decided 2026-11-29. Each plan comes with limits (message credits, Ask Atom quest
 
 ### Tasks
 
-- [ ] Add plan entitlements to `SubscriptionPlan`: `monthly_message_credits`, `monthly_chat_questions`, `max_students` (nullable), and feature flags (`whatsapp`, `assistant_data_tools`, `priority_support`). *(The six plans and prices are already seeded with Phase 4; the entitlement columns are still to add.)*
-- [ ] `EntitlementsService.forSchool(schoolId)`: the school's plan limits and features (trial = Standard features); one place every feature check uses
+- [x] Add plan entitlements to `SubscriptionPlan`: `monthly_message_credits`, `monthly_chat_questions`, `max_students` (nullable), and feature flags (`feature_whatsapp`, `feature_assistant_data`, `priority_support`). *(2026-12-03: migration `20261203100000_plan_entitlements` sets the decided values on the six plans; editable through the platform plan endpoints. Applied to the test DB; not yet to prod.)*
+- [x] `EntitlementsService.forSchool(schoolId)`: the school's plan limits and features (trial = Standard features); one place every feature check uses *(2026-12-03: a school that has never paid gets `STANDARD_MONTHLY`'s limits with 200 credits; a paid school keeps its plan while past due or read-only, since access already handles that.)*
 - [ ] **Credit ledger** (`subscription_mgt.CreditLedgerEntry`): school, amount (+/-), kind (`MONTHLY_ALLOWANCE`, `ALLOWANCE_EXPIRED`, `TOPUP`, `RESERVE`, `RELEASE`, `SPEND`, `ADJUSTMENT`), bucket (`ALLOWANCE` or `TOPUP`), message/payment reference, actor, reason. Balance = sum; never update rows in place. `ADJUSTMENT` needs a reason (support only)
 - [ ] Monthly job (in the daily cleanup cron): expire last month's unused allowance and add the new month's, once per school per month (idempotent)
 - [ ] `CreditsService.reserve/commit/release` in one transaction with a row lock, using allowance before top-ups; a bulk send reserves its whole cost up front or fails
 - [ ] Top-up packs (platform-admin editable) and checkout with `purpose: CREDIT_TOPUP`; credits added only after a confirmed collection (same rules as Phase 3)
 - [ ] Upgrade with pro-rated charge and credit difference; downgrade scheduled for renewal
-- [ ] Ask Atom: count questions per school per calendar month; block at the plan cap with the friendly message; hide data tools unless the plan has them
+- [ ] Ask Atom: count questions per school per calendar month; block at the plan cap with the friendly message; hide data tools unless the plan has them *(2026-12-03: monthly cap done: months follow Kampala time; 429 `CHAT_MONTHLY_LIMIT` says when it resets. Hiding data tools waits for chat Phase 3b, which adds them.)*
 - [ ] Usage warnings at 80% / 100% (email + banner), sent once per threshold per month
-- [ ] School endpoints: `GET /schools/:id/credits` (balance by bucket, this month's usage, history), `GET /schools/:id/usage` (messages and Ask Atom questions this month)
+- [ ] School endpoints: `GET /schools/:id/credits` (balance by bucket, this month's usage, history), `GET /schools/:id/usage` (messages and Ask Atom questions this month) *(2026-12-03: `/usage` done for plan limits and Ask Atom questions; School Admin, Bursar, Super Admin. Shown in the header plan chip. Message usage and `/credits` come with the ledger.)*
 - [ ] Frontend: plan comparison and upgrade, credits and usage page, "Buy credits", banners; credits hidden from teachers
 - [ ] Tests: allowance reset and no rollover, top-ups used last and never expire, reserve/release on failure, bulk send refused when short, concurrent sends can't overspend, plan feature checks (WhatsApp, data tools), chat cap per school, upgrade pro-rating, repeat-safe monthly job
 
