@@ -482,4 +482,8 @@ export const subscriptionApi = {
     schoolId: string,
     data: { planId: string; periods?: number; method: string; reference: string; amount?: string; note: string },
   ) => apiClient.post(`/platform/subscriptions/${schoolId}/manual-payment`, data),
+  quotePlanChange: (schoolId: string, planId: string) =>
+    apiClient.get(`/platform/subscriptions/${schoolId}/plan-change-quote?planId=${encodeURIComponent(planId)}`),
+  changePlan: (schoolId: string, data: { planId: string; method?: string; reference?: string; amount?: string; note: string }) =>
+    apiClient.post(`/platform/subscriptions/${schoolId}/change-plan`, data),
 };

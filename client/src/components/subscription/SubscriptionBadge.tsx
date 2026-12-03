@@ -6,6 +6,7 @@ import { formatMoney, STATUS_LABEL, type SchoolSubscription, type SchoolCredits,
 import { useQuery } from "@tanstack/react-query";
 import { CreditCard } from "lucide-react";
 import { useState } from "react";
+import { Link } from "wouter";
 import { SUBSCRIPTION_KEY } from "./SubscriptionBanner";
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
@@ -118,6 +119,9 @@ export function SubscriptionBadge() {
             </dl>
           </>
         )}
+        <Link href="/plan" onClick={() => setOpen(false)} className="mt-4 block text-sm font-medium text-primary hover:underline">
+          See plan & usage
+        </Link>
       </PopoverContent>
     </Popover>
   );

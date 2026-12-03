@@ -15,6 +15,7 @@ import {
   formatMoney,
   MANUAL_PAYMENT_METHODS,
   STATUS_LABEL,
+  type PlanChangeQuote,
   type PlatformSubscriptionRow,
   type SubscriptionPlan,
   type SubscriptionStatus,
@@ -40,6 +41,7 @@ export default function PlatformSubscriptions() {
   const [status, setStatus] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [paying, setPaying] = useState<PlatformSubscriptionRow | null>(null);
+  const [changing, setChanging] = useState<PlatformSubscriptionRow | null>(null);
 
   const list = useQuery({
     queryKey: [...LIST_KEY, status, search.trim()],
@@ -139,6 +141,11 @@ export default function PlatformSubscriptions() {
                         >
                           Record payment
                         </Button>
+                        {r.current_period_end && new Date(r.current_period_end) > new Date() && (
+                          <Button size="sm" variant="outline" className="ml-2" onClick={() => setChanging(r)}>
+                            Change plan
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -150,6 +157,7 @@ export default function PlatformSubscriptions() {
       </Card>
 
       <RecordPaymentDialog row={paying} onClose={() => setPaying(null)} />
+      <ChangePlanDialog row={changing} onClose={() => setChanging(null)} />
     </AppLayout>
   );
 }
@@ -328,6 +336,197 @@ function RecordPaymentDialog({ row, onClose }: { row: PlatformSubscriptionRow | 
             <Button type="submit" disabled={saving || !valid}>
               {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Record payment
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const emptyChange = { planId: "", method: "BANK_TRANSFER", reference: "", amount: "", note: "" };
+
+/** Support: upgrade now (the pro-rated difference is recorded as a payment), downgrade at renewal, or cancel a waiting change. */
+function ChangePlanDialog({ row, onClose }: { row: PlatformSubscriptionRow | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [form, setForm] = useState(emptyChange);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof emptyChange) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  const plans = useQuery({
+    queryKey: ["platform", "subscription-plans"],
+    queryFn: () => fetchJson<SubscriptionPlan[]>(subscriptionApi.plans()),
+    enabled: !!row,
+    staleTime: 5 * 60 * 1000,
+  });
+  const quote = useQuery({
+    queryKey: ["platform", "plan-change-quote", row?.school.id, form.planId],
+    queryFn: () => fetchJson<PlanChangeQuote>(subscriptionApi.quotePlanChange(row!.school.id, form.planId)),
+    enabled: !!row && !!form.planId,
+    staleTime: 0,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (row) {
+      setForm(emptyChange);
+      setError(null);
+    }
+  }, [row]);
+
+  const q = quote.data;
+  const needsPayment = q?.type === "UPGRADE" && (form.amount.trim() ? Number(form.amount.replace(/,/g, "")) > 0 : q.amount > 0);
+  const canSubmit =
+    !!q &&
+    form.note.trim() &&
+    (q.type === "UPGRADE" || q.type === "DOWNGRADE" || (q.type === "SAME" && !!q.scheduled_plan_id)) &&
+    (!needsPayment || form.reference.trim()) &&
+    (!form.amount.trim() || /^[\d,]+(\.\d{1,2})?$/.test(form.amount.trim()));
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!row || !q) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await subscriptionApi.changePlan(row.school.id, {
+        planId: form.planId,
+        note: form.note.trim(),
+        ...(needsPayment ? { method: form.method, reference: form.reference.trim() } : {}),
+        ...(q.type === "UPGRADE" && form.amount.trim() ? { amount: form.amount.trim().replace(/,/g, "") } : {}),
+      });
+      if (!res.ok) throw new Error(await errorMessage(res, "Couldn't change the plan."));
+      const out = await res.json();
+      await qc.invalidateQueries({ queryKey: LIST_KEY });
+      qc.invalidateQueries({ queryKey: ["subscription"] });
+      toast({
+        title: out.action === "UPGRADED" ? "Plan upgraded" : out.action === "SCHEDULED" ? "Plan change scheduled" : "Waiting change canceled",
+        description:
+          out.action === "UPGRADED"
+            ? `${row.school.name} is now on ${q.to}.`
+            : out.action === "SCHEDULED"
+              ? `${row.school.name} moves to ${q.to} on ${fmtDate((q as { effective_from: string }).effective_from)}.`
+              : `${row.school.name} stays on ${q.to}.`,
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't change the plan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={!!row} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-xl">
+        <form onSubmit={submit} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Change plan</DialogTitle>
+            <DialogDescription>
+              {row?.school.name} is on {row?.plan_name ?? "—"} until {row ? fmtDate(row.entitlement_ends_at) : ""}. An upgrade
+              starts now; a downgrade starts when the paid period ends.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2">
+            <Label>New plan</Label>
+            <Select value={form.planId} onValueChange={set("planId")}>
+              <SelectTrigger>
+                <SelectValue placeholder={plans.isLoading ? "Loading plans…" : "Choose a plan"} />
+              </SelectTrigger>
+              <SelectContent>
+                {(plans.data ?? [])
+                  .filter((p) => p.is_active)
+                  .map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name} · {formatMoney(p.price, p.currency)}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {form.planId && (
+            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              {quote.isLoading ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Working out the change…
+                </span>
+              ) : quote.isError || !q ? (
+                "Couldn't work out this change."
+              ) : q.type === "UPGRADE" ? (
+                <>
+                  <strong>Upgrade, starts now.</strong> The difference for the {q.days_left} days left is{" "}
+                  <strong>{formatMoney(q.amount, q.currency)}</strong>. This month's message credits go up by{" "}
+                  {q.credit_difference.toLocaleString()}.
+                </>
+              ) : q.type === "DOWNGRADE" ? (
+                <>
+                  <strong>Downgrade, starts {fmtDate(q.effective_from)}</strong> when the paid period ends. Nothing to pay now;
+                  renewals from then are on {q.to}.
+                </>
+              ) : q.type === "SAME" ? (
+                q.scheduled_plan_id ? (
+                  <>This is the current plan. Saving cancels the change that's waiting.</>
+                ) : (
+                  <>This is already the school's plan.</>
+                )
+              ) : (
+                <>No paid period is running. Use Record payment to start a plan.</>
+              )}
+            </div>
+          )}
+
+          {q?.type === "UPGRADE" && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>How it was paid</Label>
+                  <Select value={form.method} onValueChange={set("method")}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MANUAL_PAYMENT_METHODS.map((m) => (
+                        <SelectItem key={m.value} value={m.value}>
+                          {m.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="chg-ref">Reference</Label>
+                  <Input id="chg-ref" maxLength={120} value={form.reference} onChange={(e) => set("reference")(e.target.value)} placeholder="Receipt or transaction reference" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="chg-amount">Amount received (leave empty for {formatMoney(q.amount, q.currency)})</Label>
+                <Input id="chg-amount" inputMode="decimal" value={form.amount} onChange={(e) => set("amount")(e.target.value)} />
+              </div>
+            </>
+          )}
+
+          <div className="space-y-2">
+            <Label htmlFor="chg-note">Note</Label>
+            <Textarea id="chg-note" maxLength={500} value={form.note} onChange={(e) => set("note")(e.target.value)} placeholder="Who asked, and how it was confirmed" />
+          </div>
+
+          {error && (
+            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving || !canSubmit}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {q?.type === "UPGRADE" ? "Upgrade now" : q?.type === "DOWNGRADE" ? "Schedule change" : q?.type === "SAME" ? "Cancel waiting change" : "Save"}
             </Button>
           </DialogFooter>
         </form>

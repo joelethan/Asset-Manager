@@ -3,13 +3,11 @@ import { useCurrentRole, useTenant } from "@/context/TenantContext";
 import { useToast } from "@/hooks/use-toast";
 import { subscriptionApi, SUBSCRIPTION_READ_ONLY_EVENT } from "@/lib/api";
 import { fetchJson } from "@/lib/fetch-json";
-import type { SchoolSubscription } from "@/lib/subscription";
+import { SUPPORT_EMAIL, type SchoolSubscription } from "@/lib/subscription";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CreditCard, Lock } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-/** Until in-app payment exists, renewing goes through support. */
-const SUPPORT_EMAIL = "info.atomsoftware@gmail.com";
 
 export const SUBSCRIPTION_KEY = ["subscription", "school"];
 

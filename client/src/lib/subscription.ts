@@ -9,6 +9,12 @@ export interface SubscriptionPlan {
   currency: string;
   interval_months: number;
   is_active: boolean;
+  monthly_message_credits?: number;
+  monthly_chat_questions?: number | null;
+  max_students?: number | null;
+  feature_whatsapp?: boolean;
+  feature_assistant_data?: boolean;
+  priority_support?: boolean;
 }
 
 export interface SchoolSubscription {
@@ -21,6 +27,10 @@ export interface SchoolSubscription {
   trial_ends_at: string;
   current_period_end: string | null;
   plan: SubscriptionPlan | null;
+  /** A downgrade or cheaper renewal waiting for the paid period to end */
+  scheduled_plan?: SubscriptionPlan | null;
+  scheduled_from?: string | null;
+  available_plans?: SubscriptionPlan[];
   /** Whether read-only is actually applied (SUBSCRIPTION_ENFORCEMENT on the backend) */
   enforced?: boolean;
 }
@@ -49,6 +59,17 @@ export interface SchoolCredits {
   this_month: { allowance: number; used: number; resets_at: string };
   history: { id: string; amount: number; kind: string; bucket: "ALLOWANCE" | "TOPUP"; reference: string | null; reason: string | null; created_at: string }[];
 }
+
+/** GET /platform/subscriptions/:id/plan-change-quote */
+export type PlanChangeQuote = { from: string | null; to: string; currency: string; scheduled_plan_id: string | null } & (
+  | { type: "NEW_PERIOD" }
+  | { type: "SAME" }
+  | { type: "UPGRADE"; amount: number; days_left: number; credit_difference: number; effective_from: string }
+  | { type: "DOWNGRADE"; effective_from: string }
+);
+
+/** Until in-app payment exists, plan changes and renewals go through support. */
+export const SUPPORT_EMAIL = "info.atomsoftware@gmail.com";
 
 export interface PlatformSubscriptionRow extends SchoolSubscription {
   school: { id: string; name: string; code: string | null };
