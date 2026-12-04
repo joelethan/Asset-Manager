@@ -51,10 +51,11 @@ function RequestResetLink({ initialEmail }: { initialEmail: string }) {
 
   return (
     <AppLayout
-      title="Forgot Password"
+      title=""
       description="Reset your account password."
       breadcrumbs={[{ label: "Login", href: "/login" }, { label: "Forgot Password" }]}
       centered
+      logo
     >
       <div className="max-w-md mx-auto">
         <Card className="shadow-sm border-slate-200">

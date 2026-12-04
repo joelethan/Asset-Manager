@@ -100,10 +100,11 @@ export default function Login() {
 
   return (
     <AppLayout
-      title="Login"
+      title=""
       description="Sign In to your account."
       breadcrumbs={[{ label: "Login" }]}
       centered
+      logo
     >
       <div className="max-w-md mx-auto">
         <Card className="shadow-sm border-slate-200">

@@ -59,6 +59,7 @@ import {
   Trash2,
   CreditCard,
   Gauge,
+  ArrowLeft,
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
@@ -106,9 +107,11 @@ interface AppLayoutProps {
   description?: string;
   breadcrumbs?: { label: string; href?: string }[];
   centered?: boolean;
+  /** Show the Atom logo above the title (sign-in and sign-up pages) */
+  logo?: boolean;
 }
 
-export function AppLayout({ children, title, description, breadcrumbs, centered }: AppLayoutProps) {
+export function AppLayout({ children, title, description, breadcrumbs, centered, logo }: AppLayoutProps) {
   const [location] = useLocation();
   const { tenants, selectedTenant, setSelectedTenant } = useTenant();
   const { isAuthenticated, profile, logout } = useProfile();
@@ -450,6 +453,16 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
           <main className="flex-1 p-4 md:p-8 overflow-y-auto">
             <div className="mx-auto w-full max-w-screen-2xl space-y-8 animate-fade-up">
               <div className={`space-y-1 print:hidden ${centered ? "text-center" : ""}`}>
+                {logo && (
+                  <>
+                    {/* <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+                      <ArrowLeft className="h-4 w-4" /> Back to home
+                    </Link> */}
+                    <Link href="/" aria-label="Atom home" className="block">
+                      <img src="/atom-logo.png" alt="Atom School Management" className="mx-auto mb-4 h-24 w-auto transition hover:opacity-80" />
+                    </Link>
+                  </>
+                )}
                 <h1 className="text-3xl font-display font-bold text-slate-900">{title}</h1>
                 {description && <p className="text-slate-500 text-lg">{description}</p>}
               </div>

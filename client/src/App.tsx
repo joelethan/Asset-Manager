@@ -7,6 +7,7 @@ import Classes from "@/pages/Classes";
 import CreateSchool from "@/pages/CreateSchool";
 import Dashboard from "@/pages/Dashboard";
 import ForgotPassword from "@/pages/ForgotPassword";
+import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import ResetPassword from "@/pages/ResetPassword";
@@ -38,7 +39,8 @@ import SystemUsers from "./pages/SystemUsers";
 function RootRedirect() {
   const { isAuthenticated, initialized, profile } = useProfile();
   if (!initialized) return null;
-  return <Redirect to={isAuthenticated ? getPostAuthRedirect(profile) : "/login"} />;
+  // Visitors see the landing page; signed-in users go straight to their workspace
+  return isAuthenticated ? <Redirect to={getPostAuthRedirect(profile)} /> : <Landing />;
 }
 
 function PublicRoute({ component: Component }: { component: React.ComponentType }) {
