@@ -143,10 +143,11 @@ const ViewStudent: React.FC = () => {
                                                 kind="STUDENT_PHOTO"
                                                 value={studentDetails.details.avatar_url}
                                                 onChange={savePhoto}
-                                                size={96}
+                                                size={160}
                                                 shape="circle"
+                                                variant="badge"
                                                 placeholder={
-                                                    <span className="text-3xl text-slate-400 font-bold">
+                                                    <span className="text-5xl text-slate-400 font-bold">
                                                         {studentDetails.details.first_name?.charAt(0)}
                                                         {studentDetails.details.last_name?.charAt(0)}
                                                     </span>

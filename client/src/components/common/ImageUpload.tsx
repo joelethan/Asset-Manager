@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { ACCEPTED_IMAGE_TYPES, type ImageKind, uploadImage } from "@/lib/upload-image";
@@ -17,10 +17,12 @@ interface Props {
   /** Shown when there's no image (e.g. initials) */
   placeholder?: ReactNode;
   disabled?: boolean;
+  /** "badge": a round photo with a camera button on its edge (profile style), no side buttons */
+  variant?: "default" | "badge";
 }
 
 /** Pick, preview, replace or remove an image. Uploads to Cloudinary as soon as one is picked. */
-export function ImageUpload({ kind, value, onChange, size = 96, shape = "square", placeholder, disabled }: Props) {
+export function ImageUpload({ kind, value, onChange, size = 96, shape = "square", placeholder, disabled, variant = "default" }: Props) {
   const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -41,6 +43,50 @@ export function ImageUpload({ kind, value, onChange, size = 96, shape = "square"
       if (input.current) input.current.value = "";
     }
   };
+
+  const fileInput = (
+    <input ref={input} type="file" accept={ACCEPTED_IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+  );
+
+  if (variant === "badge") {
+    const badge = Math.max(36, Math.round(size * 0.4));
+    return (
+      <div className="flex flex-col items-center gap-2">
+        <div className="relative" style={{ width: size, height: size }}>
+          <div className="h-full w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-slate-200 flex items-center justify-center">
+            {value ? (
+              <OptimizedImage src={value} width={size} faces priority alt="" className="h-full w-full object-cover" />
+            ) : (
+              placeholder ?? <ImagePlus className="h-8 w-8 text-slate-400" />
+            )}
+            {busy && (
+              <span className="absolute inset-0 flex flex-col items-center justify-center rounded-full bg-white/75 text-sm font-medium text-slate-700">
+                <Loader2 className="mb-1 h-5 w-5 animate-spin" />
+                {progress}%
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            disabled={disabled || busy}
+            aria-label={value ? "Change photo" : "Add photo"}
+            title={value ? "Change photo" : "Add photo"}
+            className="absolute flex items-center justify-center rounded-full bg-emerald-500 text-white shadow-md ring-4 ring-white transition hover:bg-emerald-600 disabled:opacity-60"
+            style={{ width: badge, height: badge, right: -badge * 0.15, bottom: -badge * 0.05 }}
+          >
+            <Camera style={{ width: badge * 0.45, height: badge * 0.45 }} />
+          </button>
+        </div>
+        {value && !busy && (
+          <button type="button" onClick={() => onChange(null)} disabled={disabled} className="text-xs text-slate-400 hover:text-red-600">
+            Remove photo
+          </button>
+        )}
+        {fileInput}
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center gap-4">
@@ -85,7 +131,7 @@ export function ImageUpload({ kind, value, onChange, size = 96, shape = "square"
         </div>
         <p className="text-xs text-slate-500">PNG, JPG or WEBP, up to 5 MB.{isLogo ? " A transparent PNG looks best." : ""}</p>
       </div>
-      <input ref={input} type="file" accept={ACCEPTED_IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+      {fileInput}
     </div>
   );
 }
