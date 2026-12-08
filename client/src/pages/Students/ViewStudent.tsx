@@ -9,7 +9,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
-import { studentsApi } from "@/lib/api";
+import { studentsApi, type PlacementHistoryEntry } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
 import React from "react";
 import { StudentStatement } from "../Billing/StudentStatement";
 import { GuardiansPanel } from "./GuardiansPanel";
@@ -136,7 +137,17 @@ const ViewStudent: React.FC = () => {
                                         </div>
                                     )}
                                     <div className="font-semibold text-lg text-slate-900 mt-2">{studentDetails.details.first_name} {studentDetails.details.last_name}</div>
-                                    <div className="text-sm text-slate-500 mt-1">{studentDetails.details.status === "active" ? "Active" : "Inactive"}</div>
+                                    <div className="text-sm text-slate-500 mt-1">
+                                        {studentDetails.details.current_enrollment?.status === "completed" ? (
+                                            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-700">
+                                                Completed {studentDetails.details.current_enrollment.classroom_definition.level ?? studentDetails.details.current_enrollment.classroom_definition.name}
+                                            </span>
+                                        ) : studentDetails.details.status === "active" ? (
+                                            "Active"
+                                        ) : (
+                                            "Inactive"
+                                        )}
+                                    </div>
                                     {canManage && (
                                         <Button variant="outline" size="sm" className="mt-3" onClick={() => setEditing(true)}>
                                             <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit details
@@ -151,6 +162,7 @@ const ViewStudent: React.FC = () => {
                                         onPlace={canManage ? setPlacing : undefined}
                                     />
                                 </div>
+                                <ClassHistory studentId={studentDetails.details.id} refreshKey={studentDetails.details.current_enrollment?.id ?? ""} />
                             </div>
                             <div className="md:w-2/5 w-full min-w-0 px-0 md:pl-2">
                                 <GuardiansPanel
@@ -195,6 +207,9 @@ const ViewStudent: React.FC = () => {
 
 interface CurrentEnrollment {
     id: string;
+    /** "completed": their last class was finished (e.g. Senior 4 ends O-Level) and they're not in a class now */
+    status?: "active" | "completed";
+    end_date?: string | null;
     start_date: string;
     type: string | null;
     classroom_definition: { id: string; name: string; level: string | null };
@@ -212,6 +227,17 @@ function CurrentClass({ enrollment, onPlace }: { enrollment?: CurrentEnrollment 
             </div>
             {!enrollment ? (
                 <p className="text-slate-500">Not enrolled in a class yet.</p>
+            ) : enrollment.status === "completed" ? (
+                <div className="space-y-1">
+                    <p className="font-semibold text-indigo-700">
+                        Completed {enrollment.classroom_definition.name}
+                        {enrollment.classroom_definition.level ? ` (end of ${enrollment.classroom_definition.level})` : ""}
+                    </p>
+                    <p className="text-slate-500">
+                        {enrollment.academic_year.name}
+                        {enrollment.end_date ? ` · ${fmtDate(enrollment.end_date)}` : ""}. Not in a class now; enroll them into a class to continue.
+                    </p>
+                </div>
             ) : (
                 <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-2">
                     <dt className="text-slate-500">Class</dt>
@@ -239,7 +265,7 @@ function CurrentClass({ enrollment, onPlace }: { enrollment?: CurrentEnrollment 
                     )}
                 </dl>
             )}
-            {enrollment && onPlace && (
+            {enrollment && enrollment.status !== "completed" && onPlace && (
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
                     <Button size="sm" variant="outline" onClick={() => onPlace("promote")}>
                         <ArrowUpRight className="mr-1.5 h-3.5 w-3.5" /> Promote
@@ -249,6 +275,47 @@ function CurrentClass({ enrollment, onPlace }: { enrollment?: CurrentEnrollment 
                     </Button>
                 </div>
             )}
+        </div>
+    );
+}
+
+/** Every class move for this student, newest first, with who made it. */
+function ClassHistory({ studentId, refreshKey }: { studentId: string; refreshKey: string }) {
+    const { data, isLoading } = useQuery({
+        queryKey: ["placement-history", studentId, refreshKey],
+        enabled: !!studentId,
+        queryFn: async (): Promise<PlacementHistoryEntry[]> => {
+            const res = await studentsApi.placementHistory(studentId);
+            if (!res.ok) throw new Error("Couldn't load the class history.");
+            return res.json();
+        },
+    });
+    if (isLoading || !data?.length) return null; // nothing to show until a student has been moved
+    const verb = (e: PlacementHistoryEntry) =>
+        e.action === "PROMOTE"
+            ? `Promoted from ${e.fromClass} (${e.fromYear}) to ${e.toClass} (${e.toYear})`
+            : e.action === "RETAIN"
+              ? `Repeats ${e.fromClass}: ${e.fromYear} → ${e.toYear}`
+              : `Completed ${e.fromClass} (${e.fromYear})`;
+    return (
+        <div className="mt-6 text-sm">
+            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Class history</h4>
+            <ol className="space-y-2 border-l border-slate-200 pl-4">
+                {data.map((e) => (
+                    <li key={e.id} className="relative">
+                        <span className={`absolute -left-[1.3rem] top-1.5 h-2 w-2 rounded-full ${e.undoneAt ? "bg-slate-300" : "bg-emerald-500"}`} />
+                        <p className={e.undoneAt ? "text-slate-400 line-through" : "text-slate-900"}>{verb(e)}</p>
+                        <p className="text-xs text-slate-500">
+                            From {fmtDate(e.effectiveDate)}
+                            {e.by ? ` · by ${e.by}` : ""} · recorded {fmtDate(e.at)}
+                            {e.note ? ` · “${e.note}”` : ""}
+                        </p>
+                        {e.undoneAt && (
+                            <p className="text-xs text-slate-500">Undone {fmtDate(e.undoneAt)}{e.undoneBy ? ` by ${e.undoneBy}` : ""}</p>
+                        )}
+                    </li>
+                ))}
+            </ol>
         </div>
     );
 }

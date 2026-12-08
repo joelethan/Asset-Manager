@@ -193,6 +193,8 @@ export const studentsApi = {
   importStudents: (schoolId: string, formData: FormData) =>
     // Use postForm so multipart/form-data is sent correctly
     apiClient.postForm(`/students/import/validate?schoolId=${schoolId}`, formData),
+  /** Class moves (promote / repeat / complete), newest first, with who made them */
+  placementHistory: (studentId: string) => apiClient.get(`/students/${studentId}/placement-history`),
   /** Personal and contact details; blanks clear optional fields, dateOfBirth is DD-MM-YYYY */
   update: (studentId: string, data: Record<string, string | null>) => apiClient.patch(`/students/${studentId}`, data),
   updateIdentifiers: (studentId: string, data: { studentNo?: string; regNo?: string }) =>
@@ -525,6 +527,9 @@ export interface PromotionPreview {
     firstName: string;
     lastName: string;
     avatarUrl: string | null;
+    /** Average mark (%) for the year across all assessments; null when no marks yet */
+    average: number | null;
+    marksCount: number;
     /** Already placed in a later year (e.g. promoted individually) */
     placedIn: { yearId: string; className: string }[];
   }[];
@@ -535,10 +540,46 @@ export interface PromotionResult {
   action: PromotionDecision["action"];
   ok: boolean;
   message: string;
+  /** For undo */
+  fromEnrollmentId?: string;
+  toEnrollmentId?: string;
 }
 export const promotionsApi = {
+  /** Year-end progress for every class */
+  overview: (fromYearId: string) => apiClient.get(`/promotions/overview?fromYearId=${fromYearId}`),
   preview: (fromYearId: string, fromDefinitionId: string) =>
     apiClient.get(`/promotions/preview?fromYearId=${fromYearId}&fromDefinitionId=${fromDefinitionId}`),
   apply: (data: { fromYearId: string; fromDefinitionId: string; toYearId?: string; actionDate: string; decisions: PromotionDecision[] }) =>
     apiClient.post(`/promotions/apply`, data),
+  /** Reverse moves from an apply (within 24 hours, if nothing changed since) */
+  undo: (moves: { fromEnrollmentId: string; toEnrollmentId?: string }[]) => apiClient.post(`/promotions/undo`, { moves }),
 };
+
+export interface PromotionOverview {
+  year: { id: string; name: string };
+  classes: {
+    id: string;
+    name: string;
+    level: string | null;
+    outcome: "PROMOTE" | "COMPLETE";
+    nextClass: string | null;
+    remaining: number;
+    promoted: number;
+    retained: number;
+    completed: number;
+  }[];
+}
+export interface PlacementHistoryEntry {
+  id: string;
+  action: "PROMOTE" | "RETAIN" | "COMPLETE";
+  fromClass: string;
+  fromYear: string;
+  toClass: string | null;
+  toYear: string | null;
+  effectiveDate: string;
+  note: string | null;
+  by: string | null;
+  at: string;
+  undoneAt: string | null;
+  undoneBy: string | null;
+}

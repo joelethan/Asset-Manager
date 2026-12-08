@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, GraduationCap, Repeat, TrendingUp, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, GraduationCap, Repeat, TrendingUp, Undo2, XCircle } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Button } from "@/components/ui/button";
@@ -22,10 +22,11 @@ import {
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
 import { useToast } from "@/hooks/use-toast";
-import { promotionsApi, type PromotionDecision, type PromotionPreview, type PromotionResult } from "@/lib/api";
+import { promotionsApi, type PromotionDecision, type PromotionOverview, type PromotionPreview, type PromotionResult } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
 
 const ymd = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
+const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 /** The day a move takes effect: the start of the new year, or today if that year has already begun. */
 const startOf = (y: { start_date: string; end_date: string }) =>
   ymd(new Date(Math.max(+new Date(y.start_date), Math.min(Date.now(), +new Date(y.end_date)))));
@@ -68,6 +69,20 @@ export default function Promotions() {
     if (currentYearId && !years.some((y) => y.id === fromYearId)) setFromYearId(currentYearId);
   }, [currentYearId, years, fromYearId]);
   const [classId, setClassId] = useState("");
+
+  // Year-end progress for every class (shown until a class is chosen)
+  const { data: overview, isFetching: loadingOverview } = useQuery({
+    queryKey: ["promotion-overview", fromYearId],
+    enabled: !!fromYearId,
+    queryFn: async (): Promise<PromotionOverview> => {
+      const res = await promotionsApi.overview(fromYearId);
+      if (!res.ok) throw new Error(await errorMessage(res, "Couldn't load the classes."));
+      return res.json();
+    },
+  });
+
+  /** Students averaging below this are flagged as possible repeaters (the admin decides) */
+  const [passMark, setPassMark] = useState(50);
 
   const { data: preview, isFetching } = useQuery({
     queryKey: ["promotion-preview", fromYearId, classId],
@@ -112,7 +127,23 @@ export default function Promotions() {
         ? `There's no academic year after ${preview.fromYear.name} yet. Add it in Academic Structure first.`
         : null;
 
+  // Promote/retain must take effect inside the new year; completion can't be before the old year began
+  const dateMin = needsYear ? (toYear ? ymd(toYear.start_date) : undefined) : preview ? ymd(preview.fromYear.start_date) : undefined;
+  const dateMax = needsYear && toYear ? ymd(toYear.end_date) : undefined;
+  const dateProblem = !date
+    ? "Choose a date"
+    : (dateMin && date < dateMin) || (dateMax && date > dateMax)
+      ? needsYear
+        ? `Choose a date within ${toYear?.name} (${fmtDay(dateMin!)} to ${fmtDay(dateMax!)}).`
+        : `Choose a date on or after ${fmtDay(dateMin!)}, when ${preview?.fromYear.name} began.`
+      : null;
+
   const setAll = (action: PromotionDecision["action"]) => setChoices(Object.fromEntries(movable.map((s) => [s.studentId, action])));
+  const belowPass = (s: PromotionPreview["students"][number]) => s.average !== null && s.average < passMark;
+  const flagged = movable.filter(belowPass);
+  /** Below the pass mark → repeat; everyone else → the main action */
+  const applySuggestion = () =>
+    setChoices(Object.fromEntries(movable.map((s) => [s.studentId, belowPass(s) ? ("RETAIN" as const) : mainAction])));
 
   const apply = async () => {
     if (!preview) return;
@@ -137,6 +168,30 @@ export default function Promotions() {
       variant: body.failed ? "destructive" : undefined,
     });
     await queryClient.invalidateQueries({ queryKey: ["promotion-preview"] });
+    await queryClient.invalidateQueries({ queryKey: ["promotion-overview"] });
+  };
+
+  const [undoing, setUndoing] = useState(false);
+  /** Reverse the moves that succeeded in the last apply */
+  const undo = async () => {
+    const moves = (results ?? []).filter((r) => r.ok && r.fromEnrollmentId).map((r) => ({ fromEnrollmentId: r.fromEnrollmentId!, toEnrollmentId: r.toEnrollmentId }));
+    if (!moves.length) return;
+    setUndoing(true);
+    const res = await promotionsApi.undo(moves);
+    setUndoing(false);
+    if (!res.ok) {
+      toast({ title: "Couldn't undo", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+      return;
+    }
+    const body: { undone: number; failed: number; results: { name: string; ok: boolean; message: string }[] } = await res.json();
+    setResults(null);
+    toast({
+      title: body.failed ? `Undid ${body.undone}; ${body.failed} couldn't be undone` : `Undone: ${body.undone} student${body.undone === 1 ? "" : "s"} back in their old class`,
+      description: body.results.filter((r) => !r.ok).map((r) => `${r.name}: ${r.message}`).join(" · ") || undefined,
+      variant: body.failed ? "destructive" : undefined,
+    });
+    await queryClient.invalidateQueries({ queryKey: ["promotion-preview"] });
+    await queryClient.invalidateQueries({ queryKey: ["promotion-overview"] });
   };
 
   const actionLabel = (a: PromotionDecision["action"]) => (a === "PROMOTE" ? "Promote" : a === "COMPLETE" ? "Complete" : "Repeat");
@@ -182,10 +237,16 @@ export default function Promotions() {
           </CardContent>
         </Card>
 
-        {results && <ResultsPanel results={results} onClose={() => setResults(null)} />}
+        {results && <ResultsPanel results={results} onClose={() => setResults(null)} onUndo={undo} undoing={undoing} />}
 
         {!classId ? (
-          <Empty icon={<TrendingUp className="h-8 w-8 text-slate-300" />} title="Promote a class" text="Choose the year that's finishing and a class. Everyone moves up together; you mark the few who repeat." />
+          !fromYearId ? (
+            <Empty icon={<TrendingUp className="h-8 w-8 text-slate-300" />} title="Promote a class" text="Choose the year that's finishing and a class. Everyone moves up together; you mark the few who repeat." />
+          ) : loadingOverview && !overview ? (
+            <Card className="border-slate-200"><CardContent className="space-y-3 pt-6">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</CardContent></Card>
+          ) : overview ? (
+            <OverviewTable overview={overview} onPick={(id) => { setClassId(id); setResults(null); }} />
+          ) : null
         ) : isFetching && !preview ? (
           <Card className="border-slate-200"><CardContent className="space-y-3 pt-6">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</CardContent></Card>
         ) : preview && !preview.students.length ? (
@@ -199,6 +260,9 @@ export default function Promotions() {
             <CardContent className="space-y-5 pt-6">
               {/* What happens */}
               <div className={`flex flex-wrap items-center gap-3 rounded-lg p-4 text-sm ${completes ? "bg-amber-50 text-amber-900" : "bg-slate-50"}`}>
+                <button type="button" onClick={() => setClassId("")} className="mr-1 inline-flex items-center gap-1 text-slate-500 hover:text-slate-900" title="All classes">
+                  <ArrowLeft className="h-4 w-4" /> All classes
+                </button>
                 <span className="font-semibold">{preview.fromClass.name} · {preview.fromYear.name}</span>
                 {completes ? (
                   <span>
@@ -229,7 +293,8 @@ export default function Promotions() {
                   )}
                   <div className="space-y-1.5">
                     <Label htmlFor="pr-date">{needsYear ? "Takes effect on" : "Completed on"}</Label>
-                    <Input id="pr-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                    <Input id="pr-date" type="date" value={date} min={dateMin} max={dateMax} onChange={(e) => setDate(e.target.value)} aria-invalid={!!dateProblem} />
+                    {dateProblem && date ? <p className="text-xs text-red-600">{dateProblem}</p> : null}
                   </div>
                 </div>
               )}
@@ -244,6 +309,28 @@ export default function Promotions() {
                     <Button size="sm" variant="ghost" onClick={() => setAll(mainAction)}>All {actionLabel(mainAction).toLowerCase()}</Button>
                     <Button size="sm" variant="ghost" onClick={() => setAll("RETAIN")}>All repeat</Button>
                   </div>
+                </div>
+                {/* Suggested repeaters from this year's marks; the admin decides */}
+                <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                  <Label htmlFor="pr-pass" className="text-slate-600">Pass mark</Label>
+                  <Input
+                    id="pr-pass"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={passMark}
+                    onChange={(e) => setPassMark(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
+                    className="h-8 w-20"
+                  />
+                  <span className="text-slate-500">%</span>
+                  <span className="text-slate-600">
+                    {flagged.length ? `${flagged.length} below the pass mark` : "Nobody below the pass mark"}
+                  </span>
+                  {flagged.length > 0 && (
+                    <Button size="sm" variant="outline" onClick={applySuggestion}>
+                      Set them to repeat
+                    </Button>
+                  )}
                 </div>
                 <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
                   {preview.students.map((s) => {
@@ -261,6 +348,17 @@ export default function Promotions() {
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-medium text-slate-900">{s.firstName} {s.lastName}</div>
                           <div className="text-xs text-slate-500">{s.studentNo}{s.regNo ? ` · ${s.regNo}` : ""}</div>
+                        </div>
+                        <div className="w-28 text-right text-xs" title={s.marksCount ? `Average of ${s.marksCount} marks this year` : "No marks this year"}>
+                          {s.average === null ? (
+                            <span className="text-slate-400">No marks</span>
+                          ) : belowPass(s) ? (
+                            <span className="inline-flex items-center gap-1 font-medium text-red-600">
+                              <AlertTriangle className="h-3 w-3" /> Avg {s.average}%
+                            </span>
+                          ) : (
+                            <span className="text-slate-600">Avg {s.average}%</span>
+                          )}
                         </div>
                         {placed ? (
                           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">Already in {placed.className} · {toYear?.name}</span>
@@ -294,7 +392,7 @@ export default function Promotions() {
                   {count(mainAction)} {completes ? "complete" : "promote"} · {count("RETAIN")} repeat
                   {movable.length < preview.students.length ? ` · ${preview.students.length - movable.length} already placed` : ""}
                 </p>
-                <Button disabled={!!blocker || !decisions.length || !date || saving} onClick={() => setConfirming(true)}>
+                <Button disabled={!!blocker || !decisions.length || !!dateProblem || saving} onClick={() => setConfirming(true)}>
                   Review and apply
                 </Button>
               </div>
@@ -338,8 +436,9 @@ function Empty({ icon, title, text }: { icon: React.ReactNode; title: string; te
   );
 }
 
-function ResultsPanel({ results, onClose }: { results: PromotionResult[]; onClose: () => void }) {
+function ResultsPanel({ results, onClose, onUndo, undoing }: { results: PromotionResult[]; onClose: () => void; onUndo: () => void; undoing: boolean }) {
   const failed = results.filter((r) => !r.ok);
+  const canUndo = results.some((r) => r.ok && r.fromEnrollmentId);
   return (
     <Card className={failed.length ? "border-amber-200" : "border-emerald-200"}>
       <CardContent className="pt-6 text-sm">
@@ -347,7 +446,14 @@ function ResultsPanel({ results, onClose }: { results: PromotionResult[]; onClos
           <p className="font-semibold text-slate-900">
             {results.length - failed.length} done{failed.length ? `, ${failed.length} need attention` : ""}
           </p>
-          <Button size="sm" variant="ghost" onClick={onClose}>Dismiss</Button>
+          <div className="flex gap-2">
+            {canUndo && (
+              <Button size="sm" variant="outline" disabled={undoing} onClick={onUndo} title="Put these students back in their old class (within 24 hours)">
+                <Undo2 className="mr-1.5 h-3.5 w-3.5" /> {undoing ? "Undoing…" : "Undo"}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={onClose}>Dismiss</Button>
+          </div>
         </div>
         <ul className="space-y-1.5">
           {[...failed, ...results.filter((r) => r.ok)].map((r, i) => (
@@ -357,6 +463,64 @@ function ResultsPanel({ results, onClose }: { results: PromotionResult[]; onClos
             </li>
           ))}
         </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Every class for the year: how many are still to move, and what already happened. */
+function OverviewTable({ overview, onPick }: { overview: PromotionOverview; onPick: (classId: string) => void }) {
+  const total = overview.classes.reduce((n, c) => n + c.remaining, 0);
+  return (
+    <Card className="border-slate-200">
+      <CardContent className="pt-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold text-slate-900">{overview.year.name}: year-end progress</h3>
+          <p className="text-sm text-slate-500">{total ? `${total} student${total === 1 ? "" : "s"} still to move` : "Every class is done"}</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500">
+                <th className="py-2 pr-3 font-medium">Class</th>
+                <th className="py-2 pr-3 font-medium">Next</th>
+                <th className="py-2 pr-3 text-right font-medium">To move</th>
+                <th className="py-2 pr-3 text-right font-medium">Promoted</th>
+                <th className="py-2 pr-3 text-right font-medium">Repeat</th>
+                <th className="py-2 pr-3 text-right font-medium">Completed</th>
+                <th className="py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {overview.classes.map((c) => {
+                const moved = c.promoted + c.retained + c.completed;
+                const done = c.remaining === 0 && moved > 0;
+                return (
+                  <tr key={c.id} className="border-b border-slate-100 last:border-0">
+                    <td className="py-2.5 pr-3 font-medium text-slate-900">
+                      {c.name}
+                      {c.level ? <span className="ml-1 text-xs font-normal text-slate-400">{c.level}</span> : null}
+                    </td>
+                    <td className="py-2.5 pr-3 text-slate-600">{c.outcome === "COMPLETE" ? "Completes" : c.nextClass}</td>
+                    <td className={`py-2.5 pr-3 text-right ${c.remaining ? "font-semibold text-slate-900" : "text-slate-400"}`}>{c.remaining}</td>
+                    <td className="py-2.5 pr-3 text-right text-slate-600">{c.promoted || "—"}</td>
+                    <td className="py-2.5 pr-3 text-right text-slate-600">{c.retained || "—"}</td>
+                    <td className="py-2.5 pr-3 text-right text-slate-600">{c.completed || "—"}</td>
+                    <td className="py-2.5 text-right">
+                      {done ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Done</span>
+                      ) : c.remaining ? (
+                        <Button size="sm" variant="outline" onClick={() => onPick(c.id)}>Open</Button>
+                      ) : (
+                        <span className="text-xs text-slate-400">No students</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </CardContent>
     </Card>
   );

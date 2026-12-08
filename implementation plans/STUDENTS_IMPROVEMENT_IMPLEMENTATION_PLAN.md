@@ -75,6 +75,50 @@ setting: Senior 4 completes O-Level, Senior 6 completes A-Level. No class names 
 primary schools (P7) work the same way. Classes without a level are one sequence: only the last
 completes. A class's level must be set correctly for this to work.
 
+## Phase 3b — Promotions: safety and year-end workflow
+
+Review of the Promotions page (2026-12-08). 1–3 are about data safety and come first.
+
+- [x] 1. **Large classes may time out.** Students are processed one after another (several database
+      round-trips each); a class of 60 can exceed Vercel's request limit and stop half-way.
+      → process in small parallel batches.
+- [x] 2. **A wrong date fails the whole class.** Promote/retain need a date inside the new year; a
+      wrong one gave every student the same error after confirming. → the date picker only allows
+      valid dates, and the backend checks the date once, before changing anything.
+- [x] 3. **No undo.** → "Undo" on the results panel reverses that batch (removes the new placements,
+      reopens the old ones), for 24 hours and only if nothing has changed since.
+      Done (2026-12-08): students are moved 6 at a time; each student once even if listed twice.
+      The date is checked before anything changes, and the date picker only offers valid dates.
+      Undo button on the results panel; refused after 24 hours, if the student has moved on, or twice.
+      Verified on the test DB (Senior 5 · 2026, 3 students): wrong date refused with nothing changed;
+      apply → undo restored the exact original state; a second undo was refused.
+      Timing note: 11 s for 3 students locally, because each database round trip from here takes
+      ~226 ms (~20 per student). In production the backend and database are both in us-east-1
+      (a few ms per round trip), so a class of 60 should take about 1–2 s.
+- [~] ~~4. **Senior 4 → Senior 5 continuers.** Today: complete, then enrol by hand. → a third choice on
+      the last class of a level: "Continue to Senior 5".~~
+      Won't do (2026-12-08): Senior 5 is a new admission, not a continuation, so students are
+      admitted into it like any new class; completing Senior 4 stays as it is.
+- [x] 5. **No year-end overview.** → a summary of every class: done / students still to move.
+      Done (2026-12-08): after choosing a year, Promotions shows every class (next class or
+      "Completes", to move / promoted / repeat / completed, Open or Done). "All classes" goes back.
+- [ ] 6. **Past class lists empty out.** After promotion the old placement isn't "active", so last
+      year's class list in Student Enrollments shows nobody. → past years list who was in the class.
+- [x] 7. **No record of who promoted whom, and when** (for "why is my child repeating?").
+      Done (2026-12-08): new table `PlacementEvent` (migration `20261208150000_placement_events`,
+      test DB only), written in the same transaction as each promote / repeat / complete; undo marks
+      the entry undone instead of deleting it. Student Details shows a "Class history" timeline
+      ("Promoted from Senior 1 (2026) to Senior 2 (2027) · by Ethan Arinaitwe").
+- [x] 8. **Suggest repeaters from results** (below a pass mark), for the admin to confirm.
+      Done (2026-12-08): each student's average mark for the year (every grade as % of its
+      assessment's maximum) beside their name; a pass mark (default 50%) flags anyone below it;
+      "Set them to repeat" applies the suggestion. Nothing is ticked automatically.
+- [x] 9. **Completed students still show as active** in the directory → a completed/left view.
+      Done (2026-12-08), reframed: the Student Directory only lists never-enrolled students, so
+      completed students don't appear there. Where they looked wrong was Student Details ("Active",
+      and "Not enrolled in a class yet"). It now shows "Completed O-Level" and "Completed Senior 4
+      (end of O-Level)", with no Promote/Retain buttons.
+
 ## Phase 4 — Later
 
 - [ ] Change a guardian's relation after adding them (needs a small backend endpoint)
