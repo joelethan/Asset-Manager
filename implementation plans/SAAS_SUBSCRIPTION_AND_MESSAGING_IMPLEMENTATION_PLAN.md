@@ -84,15 +84,27 @@ These are separate products and financial ledgers. This plan does not change or 
 
 ## Phase 4: Expiry, Nonpayment, and Service Restriction
 
-- [ ] Implement a centralized subscription access policy in the authenticated request path; avoid ad hoc expiry checks across business services.
-- [ ] Define the behavior for trial expiry, unpaid renewal, grace-period expiry, cancellation, and restored payment.
-- [ ] Keep login, subscription status, payment/retry, and support/recovery paths available while a school is restricted.
-- [ ] Decide whether school users retain read-only access during grace or after suspension; preserve school data and never treat suspension as deletion.
-- [ ] Add a scheduled, repeat-safe process to advance expired subscriptions and trigger reminders. A late successful payment must restore access safely.
-- [ ] Return a clear restriction response and show the reason and recovery action in the frontend.
-- [ ] Test access policy for each role and confirm a suspended school cannot use protected app features while recovery remains possible.
+**Status (2026-12-02): built and tested, switched off.** Backend branch `ft-subscription-enforcement` (atom-school-management), frontend branch `ft-subscription-enforcement` (Asset-Manager, on top of `ft-staff-roles`). Checked end to end on the test database: read-only refuses changes, a manual payment reactivates at once, a duplicate reference is refused.
 
-**Exit criteria:** trial expiry and nonpayment reliably trigger the agreed restriction, and confirmed payment restores service without manual database changes.
+- **Switch:** `SUBSCRIPTION_ENFORCEMENT` (default off). Status, banners, reminders and manual payments work either way; only the read-only block waits for the switch. Turn it on once schools can pay.
+- **Where:** `SubscriptionsService.assertWritable`, called from `JwtStrategy` next to the terms check, with a 60-second per-school cache (cleared on payment or trial extension in the same instance).
+- **Read-only:** `GET`/`HEAD`/`OPTIONS` always pass. Writes are refused with 403 `SUBSCRIPTION_READ_ONLY`, except `/auth`, `/legal`, `/assistant`, `/support`, `/schools/:id/subscription` and `/internal`. Support (`SUPER_ADMIN`) is never blocked.
+- **Daily job** (in `GET /internal/jobs/daily-cleanup`): updates stored statuses and emails School Admins 7 days and 1 day before the end, on the end day, and on the day the school turns read-only. Each reminder is recorded in the audit log (`REMINDER_SENT` with a key per end date) and never sent twice.
+- **Manual payment (added, not in the original plan):** `POST /platform/subscriptions/:schoolId/manual-payment` (support only): plan, periods, method (bank transfer, cash, mobile money, cheque, other), reference, optional amount, note. The period starts when the current trial or paid period ends (no days lost by paying early), or now if that has passed. The same reference can't be recorded twice. Audited as `MANUAL_PAYMENT_RECORDED`. Frontend: **Subscriptions** page for support with **Record payment**.
+- **Plans seeded** (migration `20261202130000_seed_subscription_plans`): Starter, Standard and Premium, monthly and per term, at the Phase 4b prices. Limits and credits are still Phase 4b.
+- **Plan chip (2026-12-02):** School Admins see a chip in the header with the school's plan (or "Free trial"), coloured by status; clicking it shows the plan, price, status and end date (`SubscriptionBadge.tsx`).
+- **Migrations:** `20261202120000_manual_subscription_payments` (provider `MANUAL`, optional `payer_phone`, `payment_method`, `note`) and the plan seed. Applied to the test database only.
+
+- [x] Implement a centralized subscription access policy in the authenticated request path; avoid ad hoc expiry checks across business services.
+- [x] Define the behavior for trial expiry, unpaid renewal, grace-period expiry, cancellation, and restored payment.
+- [x] Keep login, subscription status, payment/retry, and support/recovery paths available while a school is restricted.
+- [x] Decide whether school users retain read-only access during grace or after suspension; preserve school data and never treat suspension as deletion. *(Full access during grace; read-only after; nothing deleted.)*
+- [x] Add a scheduled, repeat-safe process to advance expired subscriptions and trigger reminders. A late successful payment must restore access safely.
+- [x] Return a clear restriction response and show the reason and recovery action in the frontend. *(Banner for School Admins; a message for anyone whose change is refused. Renewal is "contact support" until in-app payment exists.)*
+- [x] Test access policy for each role and confirm a suspended school cannot use protected app features while recovery remains possible.
+- [x] Support can record a payment received outside the app (manual payment), so a school can renew before mobile money exists.
+- [ ] Check in the browser: banner states, the refusal message, Record payment
+- [ ] Turn on `SUBSCRIPTION_ENFORCEMENT` in production once schools have a way to pay (manual payments are enough)
 
 ## Phase 4b: Plans, Limits and Message Credits
 
@@ -157,18 +169,20 @@ Decided 2026-11-29. Each plan comes with limits (message credits, Ask Atom quest
 
 ### Tasks
 
-- [ ] Add plan entitlements to `SubscriptionPlan`: `monthly_message_credits`, `monthly_chat_questions`, `max_students` (nullable), and feature flags (`whatsapp`, `assistant_data_tools`, `priority_support`). Seed Starter, Standard and Premium with the prices above (monthly and term)
-- [ ] `EntitlementsService.forSchool(schoolId)`: the school's plan limits and features (trial = Standard features); one place every feature check uses
-- [ ] **Credit ledger** (`subscription_mgt.CreditLedgerEntry`): school, amount (+/-), kind (`MONTHLY_ALLOWANCE`, `ALLOWANCE_EXPIRED`, `TOPUP`, `RESERVE`, `RELEASE`, `SPEND`, `ADJUSTMENT`), bucket (`ALLOWANCE` or `TOPUP`), message/payment reference, actor, reason. Balance = sum; never update rows in place. `ADJUSTMENT` needs a reason (support only)
-- [ ] Monthly job (in the daily cleanup cron): expire last month's unused allowance and add the new month's, once per school per month (idempotent)
-- [ ] `CreditsService.reserve/commit/release` in one transaction with a row lock, using allowance before top-ups; a bulk send reserves its whole cost up front or fails
+- [x] Add plan entitlements to `SubscriptionPlan`: `monthly_message_credits`, `monthly_chat_questions`, `max_students` (nullable), and feature flags (`feature_whatsapp`, `feature_assistant_data`, `priority_support`). *(2026-12-03: migration `20261203100000_plan_entitlements` sets the decided values on the six plans; editable through the platform plan endpoints. Applied to the test DB; not yet to prod.)*
+- [x] `EntitlementsService.forSchool(schoolId)`: the school's plan limits and features (trial = Standard features); one place every feature check uses *(2026-12-03: a school that has never paid gets `STANDARD_MONTHLY`'s limits with 200 credits; a paid school keeps its plan while past due or read-only, since access already handles that.)*
+- [x] **Credit ledger** (`subscription_mgt.CreditLedgerEntry`): school, amount (+/-), kind (`MONTHLY_ALLOWANCE`, `ALLOWANCE_EXPIRED`, `TOPUP`, `RESERVE`, `RELEASE`, `SPEND`, `ADJUSTMENT`), bucket (`ALLOWANCE` or `TOPUP`), message/payment reference, actor, reason. Balance = sum; never update rows in place. `ADJUSTMENT` needs a reason (support only)
+- [x] Monthly job (in the daily cleanup cron): expire last month's unused allowance and add the new month's, once per school per month (idempotent) *(2026-12-03: months are Kampala calendar months, the same as the Ask Atom cap. The grant also happens the first time a school's credits are touched in a month, so a missed cron run loses nothing. A unique key makes it once only. The trial gets its 200 credits once, not per month.)*
+- [x] `CreditsService.reserve/commit/release` in one transaction with a row lock, using allowance before top-ups; a bulk send reserves its whole cost up front or fails *(2026-12-03: `reserve` and `settle(reference, spent)`: settle charges what was sent and gives back the rest; 0 = failed. Per-school Postgres advisory lock plus an in-app queue. Live check on the test DB: 20 racing holds of 15 from two service instances against 200 credits → exactly 13 held, 7 refused with 402, never negative. Rows can't be edited (trigger). Support can add or remove never-expiring credits with a reason: `POST /platform/subscriptions/:schoolId/credits/adjust`.)*
 - [ ] Top-up packs (platform-admin editable) and checkout with `purpose: CREDIT_TOPUP`; credits added only after a confirmed collection (same rules as Phase 3)
-- [ ] Upgrade with pro-rated charge and credit difference; downgrade scheduled for renewal
-- [ ] Ask Atom: count questions per school per calendar month; block at the plan cap with the friendly message; hide data tools unless the plan has them
-- [ ] Usage warnings at 80% / 100% (email + banner), sent once per threshold per month
-- [ ] School endpoints: `GET /schools/:id/credits` (balance by bucket, this month's usage, history), `GET /schools/:id/usage` (messages and Ask Atom questions this month)
-- [ ] Frontend: plan comparison and upgrade, credits and usage page, "Buy credits", banners; credits hidden from teachers
+- [x] Upgrade with pro-rated charge and credit difference; downgrade scheduled for renewal *(2026-12-03, through support until in-app payment exists: `GET .../plan-change-quote`, `POST .../change-plan`. Plans are compared by price per month, so monthly → per-term on the same tier counts as a downgrade. Upgrade: (difference per month) × paid days left ÷ 30.4, rounded up to UGX 100, recorded as a manual payment, then this month's credits are raised to the new plan's. Downgrade: `scheduled_plan_id`/`scheduled_from` on the subscription; the daily job switches on the date, and the app treats it as switched from that moment. One change waits at a time: while one waits, renewals must be on that plan, and choosing the current plan cancels it. Record payment no longer switches plan mid-period: a dearer plan must go through Change plan, a cheaper one is scheduled. Checked end to end on the test DB.)*
+- [ ] Ask Atom: count questions per school per calendar month; block at the plan cap with the friendly message; hide data tools unless the plan has them *(2026-12-03: monthly cap done: months follow Kampala time; 429 `CHAT_MONTHLY_LIMIT` says when it resets. Hiding data tools waits for chat Phase 3b, which adds them.)*
+- [x] Usage warnings at 80% / 100% (email + banner), sent once per threshold per month *(2026-12-03: for this month's message credits and Ask Atom questions. Checked by the daily job and straight after each Ask Atom question; the message sender will call `notifySoon` after a send. Each warning is claimed in the audit log under a unique index before emailing, so two checks can't both send it, and 80% isn't sent after 100%. Banner for School Admins. The "top-up credits running low" warning waits for top-ups to be buyable.)*
+- [ ] School endpoints: `GET /schools/:id/credits` (balance by bucket, this month's usage, history), `GET /schools/:id/usage` (messages and Ask Atom questions this month) *(2026-12-03: `/credits` done: balance by bucket, held, this month's allowance and use, last 50 entries; shown in the header plan chip. `/usage` done for plan limits and Ask Atom questions; School Admin, Bursar, Super Admin. Shown in the header plan chip. Message usage and `/credits` come with the ledger.)*
+- [ ] Frontend: plan comparison and upgrade, credits and usage page, "Buy credits", banners; credits hidden from teachers *(2026-12-03: "Plan & usage" page at `/plan` for School Admins and Bursars: plan and paid-until date, a waiting change, this month's credits and Ask Atom use, plan comparison, credit history. Renew/change go to support by email for now. Support's Subscriptions page has Change plan with a live quote. Banners done. "Buy credits" waits for top-up checkout.)*
 - [ ] Tests: allowance reset and no rollover, top-ups used last and never expire, reserve/release on failure, bulk send refused when short, concurrent sends can't overspend, plan feature checks (WhatsApp, data tools), chat cap per school, upgrade pro-rating, repeat-safe monthly job
+
+- [x] Paying mid-month (trial → paid, or an upgrade) adds the plan's allowance straight away: this month's allowance is raised to the plan's (only the difference is added; it never goes down).
 
 **Exit criteria:** each school's sends and Ask Atom questions are limited by its plan; credits can't go negative or be double-spent; failed sends are refunded; top-ups only appear after a confirmed payment.
 

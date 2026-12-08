@@ -1,4 +1,9 @@
 import { useCurrentRole } from "@/context/TenantContext";
+import { OptimizedImage } from "@/components/common/OptimizedImage";
+import { ImageUpload } from "@/components/common/ImageUpload";
+import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/chat-stream";
+import { GraduationCap } from "lucide-react";
 import SubmitButton from "@/components/common/SubmitButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,6 +26,20 @@ const ViewStudent: React.FC = () => {
     const { selectedTenant } = useTenant();
     const schoolId = selectedTenant?.id as string;
     const { studentDetails, setStudentDetails } = useStructure();
+    const { toast } = useToast();
+
+    /** Saves a newly uploaded photo (or removes it) and shows it straight away. */
+    const savePhoto = async (url: string | null) => {
+        const studentId = studentDetails.details?.id;
+        if (!studentId) return;
+        const res = await studentsApi.updatePhoto(studentId, url ?? "");
+        if (!res.ok) {
+            toast({ title: "Couldn't save the photo", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+            return;
+        }
+        setStudentDetails({ ...studentDetails, details: { ...studentDetails.details, avatar_url: url } });
+        toast({ title: url ? "Photo saved" : "Photo removed" });
+    };
 
     const fetchStudentDetails = async (identity: string) => {
         setStudentDetails({ identity, details: studentDetails.details, loading: true });
@@ -118,19 +137,39 @@ const ViewStudent: React.FC = () => {
                         <div className="mt-8 w-full bg-white rounded-lg shadow border border-slate-200 p-6 flex flex-col md:flex-row gap-6">
                             <div className="flex flex-col md:w-1/3 w-full md:border-r md:border-slate-200 md:pr-6">
                                 <div className="flex flex-col items-center mb-6 md:border-b md:border-slate-200 md:pb-3">
-                                    <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center overflow-hidden mb-3">
-                                        {studentDetails.details.avatar_url ? (
-                                            <img src={studentDetails.details.avatar_url} alt="Avatar" className="w-full h-full object-cover rounded-full" />
-                                        ) : (
-                                            <span className="text-4xl text-slate-400 font-bold">
-                                                {studentDetails.details.first_name?.charAt(0)}
-                                                {studentDetails.details.last_name?.charAt(0)}
-                                            </span>
-                                        )}
-                                    </div>
+                                    {canManage ? (
+                                        <div className="mb-3">
+                                            <ImageUpload
+                                                kind="STUDENT_PHOTO"
+                                                value={studentDetails.details.avatar_url}
+                                                onChange={savePhoto}
+                                                size={160}
+                                                shape="circle"
+                                                variant="badge"
+                                                placeholder={
+                                                    <span className="text-5xl text-slate-400 font-bold">
+                                                        {studentDetails.details.first_name?.charAt(0)}
+                                                        {studentDetails.details.last_name?.charAt(0)}
+                                                    </span>
+                                                }
+                                            />
+                                        </div>
+                                    ) : (
+                                        <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center overflow-hidden mb-3">
+                                            {studentDetails.details.avatar_url ? (
+                                                <OptimizedImage src={studentDetails.details.avatar_url} width={80} faces priority alt="" className="w-full h-full object-cover rounded-full" />
+                                            ) : (
+                                                <span className="text-4xl text-slate-400 font-bold">
+                                                    {studentDetails.details.first_name?.charAt(0)}
+                                                    {studentDetails.details.last_name?.charAt(0)}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                     <div className="font-semibold text-lg text-slate-900 mt-2">{studentDetails.details.first_name} {studentDetails.details.last_name}</div>
                                     <div className="text-sm text-slate-500 mt-1">{studentDetails.details.status === "active" ? "Active" : "Inactive"}</div>
                                 </div>
+                                <CurrentClass enrollment={studentDetails.details.current_enrollment} />
                                 <div className="grid grid-cols-1 gap-y-3 text-sm w-full">
                                     <div>
                                         <span className="font-semibold font-medium text-slate-700">Student No:</span>
@@ -298,5 +337,54 @@ const ViewStudent: React.FC = () => {
         </Card>
     );
 };
+
+interface CurrentEnrollment {
+    start_date: string;
+    type: string | null;
+    classroom_definition: { name: string; level: string | null };
+    academic_year: { name: string; start_date: string; end_date: string; status: string };
+}
+
+const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** The class the student is enrolled in now (or most recently). */
+function CurrentClass({ enrollment }: { enrollment?: CurrentEnrollment | null }) {
+    return (
+        <div className="mb-6 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+            <div className="mb-3 flex items-center gap-2 font-semibold text-slate-700">
+                <GraduationCap className="h-4 w-4 text-primary" /> Current class
+            </div>
+            {!enrollment ? (
+                <p className="text-slate-500">Not enrolled in a class yet.</p>
+            ) : (
+                <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-2">
+                    <dt className="text-slate-500">Class</dt>
+                    <dd className="font-semibold text-slate-900">{enrollment.classroom_definition.name}</dd>
+                    {enrollment.classroom_definition.level && (
+                        <>
+                            <dt className="text-slate-500">Level</dt>
+                            <dd className="text-slate-900">{enrollment.classroom_definition.level}</dd>
+                        </>
+                    )}
+                    <dt className="text-slate-500">Academic year</dt>
+                    <dd className="text-slate-900">
+                        {enrollment.academic_year.name}
+                        <span className="block text-xs text-slate-500">
+                            {fmtDate(enrollment.academic_year.start_date)} – {fmtDate(enrollment.academic_year.end_date)}
+                        </span>
+                    </dd>
+                    <dt className="text-slate-500">Enrolled since</dt>
+                    <dd className="text-slate-900">{fmtDate(enrollment.start_date)}</dd>
+                    {enrollment.type && (
+                        <>
+                            <dt className="text-slate-500">Joined by</dt>
+                            <dd className="capitalize text-slate-900">{enrollment.type}</dd>
+                        </>
+                    )}
+                </dl>
+            )}
+        </div>
+    );
+}
 
 export default ViewStudent;

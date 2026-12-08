@@ -2,13 +2,19 @@ import { actingSchoolHeader } from "./acting-school";
 
 /** Fired when the backend refuses a request because terms must be accepted (TermsGate listens). */
 export const TERMS_REQUIRED_EVENT = "atom:terms-required";
-function announceTermsBlock(res: Response) {
+/** Fired when the school is read-only because its subscription ended (SubscriptionBanner listens). */
+export const SUBSCRIPTION_READ_ONLY_EVENT = "atom:subscription-read-only";
+function announceBlock(res: Response) {
   if (typeof window === "undefined") return;
   res
     .clone()
     .json()
     .then((p) => {
-      if (p?.error?.reason === "TERMS_NOT_ACCEPTED") window.dispatchEvent(new Event(TERMS_REQUIRED_EVENT));
+      const reason = p?.error?.reason;
+      if (reason === "TERMS_NOT_ACCEPTED") window.dispatchEvent(new Event(TERMS_REQUIRED_EVENT));
+      if (reason === "SUBSCRIPTION_READ_ONLY") {
+        window.dispatchEvent(new CustomEvent(SUBSCRIPTION_READ_ONLY_EVENT, { detail: p?.error?.message }));
+      }
     })
     .catch(() => undefined);
 }
@@ -32,7 +38,7 @@ export const apiClient = {
       },
       credentials: "include",
     });
-    if (res.status === 403) announceTermsBlock(res);
+    if (res.status === 403) announceBlock(res);
     return res;
   },
 
@@ -117,6 +123,8 @@ export const schoolsApi = {
   list: () => apiClient.get("/schools"),
   create: (data: unknown) => apiClient.post("/schools", data),
   get: (id: string) => apiClient.get(`/schools/${id}`),
+  /** logoUrl: an image uploaded through Atom, or "" to remove it */
+  update: (id: string, data: { logoUrl?: string }) => apiClient.patch(`/schools/${id}`, data),
 };
 
 // Term Templates endpoints
@@ -185,6 +193,8 @@ export const studentsApi = {
   importStudents: (schoolId: string, formData: FormData) =>
     // Use postForm so multipart/form-data is sent correctly
     apiClient.postForm(`/students/import/validate?schoolId=${schoolId}`, formData),
+  /** avatarUrl: a photo uploaded through Atom, or "" to remove it */
+  updatePhoto: (studentId: string, avatarUrl: string) => apiClient.patch(`/students/${studentId}`, { avatarUrl }),
   studentDetails: (schoolId: string, studentNoOrRegNo: string) =>
     apiClient.get(`/students/identity/${studentNoOrRegNo}?schoolId=${schoolId}`),
   addGuardian: (studentId: string, data: unknown) =>
@@ -459,4 +469,25 @@ export const legalApi = {
   acceptForSchool: (data: { documentIds: string[]; signatoryName: string; signatoryTitle: string; confirmedAuthority: boolean }) =>
     apiClient.post("/legal/school-acceptance", data),
   acceptForUser: (documentIds: string[]) => apiClient.post("/legal/user-acceptance", { documentIds }),
+};
+
+/** Platform subscription (school -> Atom). Not school fees. */
+export const subscriptionApi = {
+  forSchool: (schoolId: string) => apiClient.get(`/schools/${schoolId}/subscription`),
+  usage: (schoolId: string) => apiClient.get(`/schools/${schoolId}/usage`),
+  credits: (schoolId: string) => apiClient.get(`/schools/${schoolId}/credits`),
+  list: (params: { status?: string; search?: string; page?: number; pageSize?: number } = {}) => {
+    const q = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== "" && q.set(k, String(v)));
+    return apiClient.get(`/platform/subscriptions${q.toString() ? `?${q}` : ""}`);
+  },
+  plans: () => apiClient.get("/platform/subscription-plans"),
+  recordManualPayment: (
+    schoolId: string,
+    data: { planId: string; periods?: number; method: string; reference: string; amount?: string; note: string },
+  ) => apiClient.post(`/platform/subscriptions/${schoolId}/manual-payment`, data),
+  quotePlanChange: (schoolId: string, planId: string) =>
+    apiClient.get(`/platform/subscriptions/${schoolId}/plan-change-quote?planId=${encodeURIComponent(planId)}`),
+  changePlan: (schoolId: string, data: { planId: string; method?: string; reference?: string; amount?: string; note: string }) =>
+    apiClient.post(`/platform/subscriptions/${schoolId}/change-plan`, data),
 };
