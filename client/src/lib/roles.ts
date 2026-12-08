@@ -51,6 +51,7 @@ const ROUTE_ROLES: [string, AppRole[]][] = [
   ["/platform/subscriptions", ["SUPER_ADMIN"]],
   ["/plan", FINANCE],
   ["/school-profile", ADMIN],
+  ["/promotions", ADMIN],
   ["/settings", ADMIN],
   ["/schools-create", ADMIN],
 ];

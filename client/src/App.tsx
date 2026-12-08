@@ -34,6 +34,7 @@ import DeletedAccounts from "./pages/DeletedAccounts";
 import PlatformSubscriptions from "./pages/PlatformSubscriptions";
 import PlanUsage from "./pages/PlanUsage";
 import SchoolProfile from "./pages/SchoolProfile";
+import Promotions from "./pages/Promotions";
 import ResultsManagement from "./pages/ResultsManagement";
 import SystemUsers from "./pages/SystemUsers";
 
@@ -116,6 +117,7 @@ function AppRouter() {
             <Route path="/platform/subscriptions" component={PlatformSubscriptions} />
             <Route path="/plan" component={PlanUsage} />
             <Route path="/school-profile" component={SchoolProfile} />
+            <Route path="/promotions" component={Promotions} />
             {SHOW_BILLING && <Route path="/billing" component={BillingOverview} />}
             {SHOW_BILLING && <Route path="/billing/setup" component={FeeSetup} />}
             {SHOW_BILLING && <Route path="/billing/invoices" component={Invoices} />}

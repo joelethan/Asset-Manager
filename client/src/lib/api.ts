@@ -504,3 +504,41 @@ export const subscriptionApi = {
   changePlan: (schoolId: string, data: { planId: string; method?: string; reference?: string; amount?: string; note: string }) =>
     apiClient.post(`/platform/subscriptions/${schoolId}/change-plan`, data),
 };
+
+// Year-end class promotion (School Admins)
+export interface PromotionDecision {
+  studentId: string;
+  action: "PROMOTE" | "RETAIN" | "COMPLETE";
+}
+export interface PromotionPreview {
+  fromYear: { id: string; name: string; start_date: string; end_date: string };
+  fromClass: { id: string; name: string; level: string | null };
+  /** PROMOTE: moves to nextClass. COMPLETE: last class of its level (e.g. Senior 4, Senior 6). */
+  outcome: "PROMOTE" | "COMPLETE";
+  nextClass: { id: string; name: string } | null;
+  targetYears: { id: string; name: string; start_date: string; end_date: string }[];
+  students: {
+    studentId: string;
+    enrollmentId: string;
+    studentNo: string;
+    regNo: string | null;
+    firstName: string;
+    lastName: string;
+    avatarUrl: string | null;
+    /** Already placed in a later year (e.g. promoted individually) */
+    placedIn: { yearId: string; className: string }[];
+  }[];
+}
+export interface PromotionResult {
+  studentId: string;
+  name: string;
+  action: PromotionDecision["action"];
+  ok: boolean;
+  message: string;
+}
+export const promotionsApi = {
+  preview: (fromYearId: string, fromDefinitionId: string) =>
+    apiClient.get(`/promotions/preview?fromYearId=${fromYearId}&fromDefinitionId=${fromDefinitionId}`),
+  apply: (data: { fromYearId: string; fromDefinitionId: string; toYearId?: string; actionDate: string; decisions: PromotionDecision[] }) =>
+    apiClient.post(`/promotions/apply`, data),
+};

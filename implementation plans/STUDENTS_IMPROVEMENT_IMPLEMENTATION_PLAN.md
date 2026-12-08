@@ -50,16 +50,30 @@ The backend has `POST /students/:id/promote` and `/retain`; no screen used them.
 Verified on the test DB: James Kato (Senior 1, 2026) promoted to Senior 2 (2027) and shown as his
 current class; skipping to Senior 3 and retaining into Senior 2 were refused; data restored after.
 
-## Phase 3 — Year-end class promotion (next)
+## Phase 3 — Year-end class promotion ✅ (2026-12-08)
 
-Promoting one student at a time is slow at year-end. Proposed flow, from Student Enrollments:
-load a class → everyone is ticked to **promote** to the next class in the next year → untick the
-few who **repeat** (retained) → confirm once.
+A new **Promotions** item in the side menu (School Admins). Choose the year that's finishing and a
+class → everyone is set to move up (or complete) → mark the few who repeat → review → apply once.
 
-- [ ] Backend: one endpoint that promotes/retains a list of students in a single request, reporting
-      per-student success or the reason it failed
-- [ ] Frontend: "Promote class" on the Student Enrollments tab
-- [ ] Decide: what happens to students in the final class (e.g. Senior 6) — mark as completed/left
+- [x] Backend: `GET /promotions/preview` (the class, what finishing it leads to, later years,
+      students with photos, anyone already placed in a later year)
+- [x] Backend: `POST /promotions/apply` — each student handled on their own; returns what happened
+      to each, so one problem (e.g. already placed) doesn't stop the rest
+- [x] Backend: **complete** action closes the placement as `completed`; the student record is kept,
+      so they can still be enrolled into a later class (e.g. Senior 5) if they continue
+- [x] Frontend: Promotions page (`/promotions`): year defaults to the one running today; per-student
+      Promote / Repeat (or Complete / Repeat) switch; "All …" shortcuts; confirmation summary;
+      results panel listing anyone who couldn't be moved, with the reason
+- [x] Tests: class-step rules (5), apply rules incl. completion (3)
+
+Verified on the test DB (then restored): Senior 1 · 2026 → one repeater retained in Senior 1 · 2027,
+one promoted to Senior 2 · 2027 (both active); an invalid "complete" was refused for that student
+only; re-running for an already-moved student said "Not in Senior 1 (2026) any more".
+
+**Decision — which classes complete:** the **last class of each level**, from the class's Level
+setting: Senior 4 completes O-Level, Senior 6 completes A-Level. No class names are hard-coded, so
+primary schools (P7) work the same way. Classes without a level are one sequence: only the last
+completes. A class's level must be set correctly for this to work.
 
 ## Phase 4 — Later
 

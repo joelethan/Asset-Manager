@@ -61,6 +61,7 @@ import {
   Gauge,
   ArrowLeft,
   School,
+  TrendingUp,
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
@@ -86,6 +87,7 @@ const allNavigation = [
   { name: "Subjects", href: "/subjects", icon: BookOpen },
   // { name: "Assessments", href: "/assessments", icon: CheckSquare },
   { name: "Results", href: "/results", icon: BarChart3 },
+  { name: "Promotions", href: "/promotions", icon: TrendingUp },
   { name: "Fees Overview", href: "/billing", icon: PieChart },
   { name: "Invoices", href: "/billing/invoices", icon: Receipt },
   { name: "Payments", href: "/billing/payments", icon: Banknote },
