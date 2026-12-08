@@ -3,7 +3,7 @@ import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { ImageUpload } from "@/components/common/ImageUpload";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/chat-stream";
-import { GraduationCap } from "lucide-react";
+import { Check, Copy, GraduationCap } from "lucide-react";
 import SubmitButton from "@/components/common/SubmitButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -170,48 +170,7 @@ const ViewStudent: React.FC = () => {
                                     <div className="text-sm text-slate-500 mt-1">{studentDetails.details.status === "active" ? "Active" : "Inactive"}</div>
                                 </div>
                                 <CurrentClass enrollment={studentDetails.details.current_enrollment} />
-                                <div className="grid grid-cols-1 gap-y-3 text-sm w-full">
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Student No:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.student_no}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Reg No:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.reg_no}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Gender:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.gender}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Date of Birth:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.date_of_birth ? new Date(studentDetails.details.date_of_birth).toLocaleDateString() : "-"}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Religion:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.religion || "-"}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Address:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.address || "-"}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Email:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.email || "-"}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Phone:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.phone || "-"}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Created At:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.created_at ? new Date(studentDetails.details.created_at).toLocaleDateString() : "-"}</span>
-                                    </div>
-                                    <div>
-                                        <span className="font-semibold font-medium text-slate-700">Last Updated At:</span>
-                                        <span className="ml-2 text-slate-900">{studentDetails.details.updated_at ? new Date(studentDetails.details.updated_at).toLocaleDateString() : "-"}</span>
-                                    </div>
-                                </div>
+                                <StudentFacts student={studentDetails.details} />
                             </div>
                             <div className="flex-1 md:w-2/3 w-full px-0 md:px-6">
                                 <div className="mb-6">
@@ -382,6 +341,114 @@ function CurrentClass({ enrollment }: { enrollment?: CurrentEnrollment | null })
                         </>
                     )}
                 </dl>
+            )}
+        </div>
+    );
+}
+
+/** "—" for anything missing, so an empty value never looks like a bug. */
+const orDash = (v: unknown) => (v === null || v === undefined || String(v).trim() === "" ? "—" : String(v));
+
+/** "MALE" / "male" → "Male" */
+const titleCase = (v?: string | null) => (v ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase() : v);
+
+/** Whole years between a date of birth and today. */
+function ageOn(dob: string, now = new Date()) {
+    const d = new Date(dob);
+    let age = now.getFullYear() - d.getFullYear();
+    if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) age--;
+    return age;
+}
+
+/** One label/value row, in the same two-column layout as "Current class". */
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <>
+            <dt className="text-slate-500">{label}</dt>
+            <dd className="min-w-0 break-words text-slate-900">{children}</dd>
+        </>
+    );
+}
+
+function Section({ title, children }: { title?: string; children: React.ReactNode }) {
+    return (
+        <div>
+            {title && <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{title}</h4>}
+            <dl className="grid grid-cols-[6.5rem,1fr] gap-x-3 gap-y-2">{children}</dl>
+        </div>
+    );
+}
+
+function CopyButton({ value }: { value: string }) {
+    const [copied, setCopied] = React.useState(false);
+    return (
+        <button
+            type="button"
+            onClick={async () => {
+                await navigator.clipboard.writeText(value).catch(() => undefined);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+            }}
+            className="ml-1.5 inline-flex align-middle text-slate-400 hover:text-slate-700"
+            aria-label={`Copy ${value}`}
+            title="Copy"
+        >
+            {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+        </button>
+    );
+}
+
+/** The student's details, grouped: identity, personal, contact, then when the record changed. */
+function StudentFacts({ student }: { student: any }) {
+    const dob = student.date_of_birth as string | undefined;
+    return (
+        <div className="w-full space-y-5 text-sm">
+            <Section>
+                <Field label="Student No">
+                    <span className="font-semibold">{orDash(student.student_no)}</span>
+                    {student.student_no && <CopyButton value={student.student_no} />}
+                </Field>
+                <Field label="Reg No">{orDash(student.reg_no)}</Field>
+            </Section>
+
+            <Section title="Personal">
+                <Field label="Gender">{orDash(titleCase(student.gender))}</Field>
+                <Field label="Born">
+                    {dob ? (
+                        <>
+                            {fmtDate(dob)} <span className="text-slate-500">({ageOn(dob)} yrs)</span>
+                        </>
+                    ) : (
+                        "—"
+                    )}
+                </Field>
+                <Field label="Religion">{orDash(student.religion)}</Field>
+            </Section>
+
+            <Section title="Contact">
+                <Field label="Phone">
+                    {student.phone ? (
+                        <a href={`tel:${student.phone}`} className="text-primary hover:underline">{student.phone}</a>
+                    ) : (
+                        "—"
+                    )}
+                </Field>
+                <Field label="Email">
+                    {student.email ? (
+                        <a href={`mailto:${student.email}`} className="text-primary hover:underline">{student.email}</a>
+                    ) : (
+                        "—"
+                    )}
+                </Field>
+                <Field label="Address">{orDash(student.address)}</Field>
+            </Section>
+
+            {(student.created_at || student.updated_at) && (
+                <p className="border-t border-slate-100 pt-3 text-xs text-slate-400">
+                    {student.created_at && <>Added {fmtDate(student.created_at)}</>}
+                    {student.created_at && student.updated_at && " · "}
+                    {student.updated_at && <>Updated {fmtDate(student.updated_at)}</>}
+                </p>
             )}
         </div>
     );
