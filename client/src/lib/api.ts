@@ -1,3 +1,18 @@
+import { actingSchoolHeader } from "./acting-school";
+
+/** Fired when the backend refuses a request because terms must be accepted (TermsGate listens). */
+export const TERMS_REQUIRED_EVENT = "atom:terms-required";
+function announceTermsBlock(res: Response) {
+  if (typeof window === "undefined") return;
+  res
+    .clone()
+    .json()
+    .then((p) => {
+      if (p?.error?.reason === "TERMS_NOT_ACCEPTED") window.dispatchEvent(new Event(TERMS_REQUIRED_EVENT));
+    })
+    .catch(() => undefined);
+}
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL as string) || "http://localhost:3000/api";
 
 export const apiClient = {
@@ -7,15 +22,18 @@ export const apiClient = {
   ): Promise<Response> {
     const url = `${baseUrl}${endpoint}`;
     const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-    return fetch(url, {
+    const res = await fetch(url, {
       ...options,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...actingSchoolHeader(),
         ...options.headers,
       },
       credentials: "include",
     });
+    if (res.status === 403) announceTermsBlock(res);
+    return res;
   },
 
   async get(endpoint: string) {
@@ -29,6 +47,7 @@ export const apiClient = {
       method: "GET",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...actingSchoolHeader(),
       },
       credentials: "include",
     });
@@ -51,6 +70,7 @@ export const apiClient = {
       body: formData,
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...actingSchoolHeader(),
       },
       credentials: "include",
     });
@@ -86,8 +106,8 @@ export const authApi = {
   resendVerification: () => apiClient.post("/auth/resend-verification"),
   forgotPassword: (email: string) =>
     apiClient.post("/auth/forgot-password", { email }),
-  resetPassword: (token: string, newPassword: string) =>
-    apiClient.post("/auth/reset-password", { token, newPassword }),
+  resetPassword: (token: string, newPassword: string, legalDocumentIds?: string[]) =>
+    apiClient.post("/auth/reset-password", { token, newPassword, ...(legalDocumentIds?.length ? { legalDocumentIds } : {}) }),
   changePassword: (currentPassword: string, newPassword: string) =>
     apiClient.post("/auth/change-password", { currentPassword, newPassword }),
 };
@@ -228,9 +248,22 @@ export const guardiansApi = {
     apiClient.post(`/students/${studentId}/guardians/messages`, data),
 };
 
+export type DashboardScopeParams = { yearId?: string; termId?: string };
+const dashboardQuery = (p: DashboardScopeParams) => {
+  const q = new URLSearchParams();
+  if (p.yearId) q.set("yearId", p.yearId);
+  if (p.termId) q.set("termId", p.termId);
+  const s = q.toString();
+  return s ? `?${s}` : "";
+};
+
 export const dashboardApi = {
-  getSchoolDashboard: (schoolId: string) =>
-    apiClient.get(`/dashboard/school/${schoolId}`),
+  summary: (schoolId: string, p: DashboardScopeParams) =>
+    apiClient.get(`/dashboard/school/${schoolId}/summary${dashboardQuery(p)}`),
+  finance: (schoolId: string, p: DashboardScopeParams) =>
+    apiClient.get(`/dashboard/school/${schoolId}/finance${dashboardQuery(p)}`),
+  students: (schoolId: string, p: DashboardScopeParams) =>
+    apiClient.get(`/dashboard/school/${schoolId}/students${dashboardQuery(p)}`),
 };
 
 export const adminApi = {
@@ -240,6 +273,37 @@ export const adminApi = {
   listSuperAdmins: () => apiClient.get("/admins/super"),
   triggerUserPasswordReset: (userId: string) =>
     apiClient.post(`/users/${userId}/reset-password`, {}),
+};
+
+// Users of the current school (school is taken from the logged-in user's token)
+export const usersApi = {
+  list: () => apiClient.get("/users"),
+  create: (data: {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    role: string;
+    phone?: string;
+  }) => apiClient.post("/users", data),
+  /** School admin: remove the person from the current school only (their account is kept). */
+  removeFromSchool: (userId: string) => apiClient.delete(`/users/${userId}/membership`),
+  /** School admin: change the person's role at the current school only. */
+  changeRole: (userId: string, role: string) => apiClient.patch(`/users/${userId}/membership`, { role }),
+};
+
+// Support (SUPER_ADMIN): delete and restore users and schools (restorable for 6 months)
+export const lifecycleApi = {
+  deletedUsers: () => apiClient.get("/admin/deleted/users"),
+  deletedSchools: () => apiClient.get("/admin/deleted/schools"),
+  deleteUser: (userId: string, reason: string) =>
+    apiClient.request(`/users/${userId}`, { method: "DELETE", body: JSON.stringify({ reason }) }),
+  deleteSchool: (schoolId: string, reason: string) =>
+    apiClient.request(`/schools/${schoolId}`, { method: "DELETE", body: JSON.stringify({ reason }) }),
+  restoreUser: (userId: string, data: { reason: string; ticketNumber?: number }) =>
+    apiClient.post(`/admin/users/${userId}/restore`, data),
+  restoreSchool: (schoolId: string, data: { reason: string; ticketNumber?: number }) =>
+    apiClient.post(`/admin/schools/${schoolId}/restore`, data),
 };
 
 export const reportCardsApi = {
@@ -361,4 +425,38 @@ export const billingApi = {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => !!v) as [string, string][]).toString();
     return apiClient.download(`/schools/${schoolId}/billing/export/${kind}.csv${qs ? `?${qs}` : ""}`);
   },
+};
+
+/** "Ask Atom" chat (staff only). Answers stream as Server-Sent Events; see lib/chat-stream.ts. */
+export const assistantApi = {
+  startConversation: () => apiClient.post("/assistant/conversations"),
+  conversations: () => apiClient.get("/assistant/conversations"),
+  messages: (conversationId: string) => apiClient.get(`/assistant/conversations/${conversationId}/messages`),
+  ask: (conversationId: string, question: string, page: string, signal?: AbortSignal) =>
+    apiClient.request(`/assistant/conversations/${conversationId}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ question, page }),
+      headers: { Accept: "text/event-stream" },
+      signal,
+    }),
+  feedback: (messageId: string, helpful: boolean) =>
+    apiClient.post(`/assistant/messages/${messageId}/feedback`, { helpful }),
+};
+
+/** Support tickets: staff see their own (school admins: the school's); support sees all. */
+export const supportApi = {
+  list: (status?: string) => apiClient.get(`/support/tickets${status ? `?status=${status}` : ""}`),
+  get: (id: string) => apiClient.get(`/support/tickets/${id}`),
+  create: (data: { subject: string; description: string; category?: string }) => apiClient.post("/support/tickets", data),
+  update: (id: string, data: { status?: string; reply?: string; internal?: boolean }) =>
+    apiClient.patch(`/support/tickets/${id}`, data),
+};
+
+/** Atom's terms (Terms of Service, DPA, Privacy Policy, Acceptable Use Policy). */
+export const legalApi = {
+  current: () => apiClient.get("/legal/documents/current"),
+  status: () => apiClient.get("/legal/status"),
+  acceptForSchool: (data: { documentIds: string[]; signatoryName: string; signatoryTitle: string; confirmedAuthority: boolean }) =>
+    apiClient.post("/legal/school-acceptance", data),
+  acceptForUser: (documentIds: string[]) => apiClient.post("/legal/user-acceptance", { documentIds }),
 };

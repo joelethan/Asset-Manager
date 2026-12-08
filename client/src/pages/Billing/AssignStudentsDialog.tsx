@@ -82,7 +82,7 @@ export function AssignStudentsDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-4xl">
         <DialogHeader>
           <DialogTitle>{structure.name}</DialogTitle>
           <DialogDescription>

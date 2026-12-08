@@ -1,3 +1,6 @@
+import { useCurrentRole } from "@/context/TenantContext";
+import { useProfile } from "@/context/ProfileContext";
+import { canManageSchoolSetup } from "@/lib/roles";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -117,6 +120,8 @@ function TermTemplatesSection({
   schoolId: string;
   initialTemplates?: any[] | null;
 }) {
+  // Teachers and bursars can view the structure but not change it
+  const canManage = canManageSchoolSetup(useCurrentRole());
   const { data: templates, isLoading } = useTermTemplates(schoolId);
   const templatesToShow = templates ?? initialTemplates ?? [];
   const { mutate: createTemplate, isPending } = useCreateTermTemplate();
@@ -271,7 +276,7 @@ function TermTemplatesSection({
           </div>
 
           {/* Right: Create Form */}
-          {showCreateForm && (
+          {canManage && showCreateForm && (
             <div className="border border-slate-200 rounded-lg p-6 bg-slate-50">
               <h3 className="font-semibold text-slate-900 mb-4">Create New Template</h3>
               {(serverError || serverErrorList.length > 0) && (
@@ -361,6 +366,8 @@ function AcademicYearsSection({
   schoolId: string;
   initialTemplates?: any[] | null;
 }) {
+  // Teachers and bursars can view the structure but not change it
+  const canManage = canManageSchoolSetup(useCurrentRole());
   const { data: years, isLoading: yearsLoading } = useAcademicYears(schoolId);
   const { data: templates } = useTermTemplates(schoolId);
   const templatesToUse = templates ?? initialTemplates ?? [];
@@ -537,13 +544,13 @@ function AcademicYearsSection({
               </div>
             ) : (
               <p className="text-center text-slate-500 py-8">
-                No academic years yet. Create one to get started.
+                {canManage ? "No academic years yet. Create one to get started." : "No academic years yet."}
               </p>
             )}
           </div>
 
           {/* Right: Create Form */}
-          <div className="border border-slate-200 rounded-lg p-6 bg-slate-50">
+          {canManage && <div className="border border-slate-200 rounded-lg p-6 bg-slate-50">
             <h3 className="font-semibold text-slate-900 mb-4">Create New Year</h3>
             {(yearServerError || yearServerErrorList.length > 0) && (
               <Alert variant="destructive" className="mb-4">
@@ -633,7 +640,7 @@ function AcademicYearsSection({
                 {isCreatingYear ? "Creating..." : "Create Year"}
               </Button>
             </form>
-          </div>
+          </div>}
         </div>
       </CardContent>
     </Card>
@@ -653,6 +660,8 @@ function AcademicYearCard({
   schoolId: string;
   yearError?: string;
 }) {
+  // Teachers and bursars can view the structure but not change it
+  const canManage = canManageSchoolSetup(useCurrentRole());
   // const { data: terms, isLoading: termsLoading } = useTerms(year.id);
 
   return (
@@ -679,7 +688,7 @@ function AcademicYearCard({
           >
             {year.status.charAt(0).toUpperCase() + year.status.slice(1)}
           </Badge>
-          {year.status === "planned" && (
+          {canManage && year.status === "planned" && (
             <Button
               size="sm"
               onClick={onActivate}

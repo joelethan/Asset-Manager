@@ -28,11 +28,14 @@ export default function StudentsTable({
   onRefresh,
   onSelectionChange,
   selectedIds: propSelectedIds,
+  canEdit = true,
 }: {
   students: Student[];
   onRefresh?: () => void;
   onSelectionChange?: (selectedStudents: Student[]) => void;
   selectedIds?: string[];
+  /** False hides edit actions (teachers and bursars can only view). */
+  canEdit?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -245,9 +248,11 @@ export default function StudentsTable({
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
-                    <Button size="sm" variant="ghost" className="hover:bg-slate-100 text-blue-600 hover:text-blue-700" aria-label="Edit student">
-                      <Edit2 className="h-4 w-4" />
-                    </Button>
+                    {canEdit && (
+                      <Button size="sm" variant="ghost" className="hover:bg-slate-100 text-blue-600 hover:text-blue-700" aria-label="Edit student">
+                        <Edit2 className="h-4 w-4" />
+                      </Button>
+                    )}
                     {/* <Button size="sm" variant="ghost" className="hover:bg-slate-100 text-green-600 hover:text-green-700" aria-label="Student fees">
                       <DollarSign className="h-4 w-4" />
                     </Button> */}

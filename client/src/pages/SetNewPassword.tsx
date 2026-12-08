@@ -1,3 +1,5 @@
+import { useUserLegalDocuments } from "@/components/legal/legal-queries";
+import { UserTermsField } from "@/components/legal/UserTermsField";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,7 +16,14 @@ import { useForm } from "react-hook-form";
 import { Link, useLocation } from "wouter";
 
 /** Token-based reset, reached from the emailed link: /forgot-password?token=... */
-export default function SetNewPassword({ token }: { token: string }) {
+/**
+ * `invite`: the link came from a "Set your password" invitation (…&invite=1). New staff accept
+ * the Acceptable Use Policy and Privacy Policy here, together with their first password.
+ */
+export default function SetNewPassword({ token, invite = false }: { token: string; invite?: boolean }) {
+  const userTerms = useUserLegalDocuments();
+  const askTerms = invite && userTerms.required;
+  const [acceptsTerms, setAcceptsTerms] = useState(false);
   const { toast } = useToast();
   const [, navigate] = useLocation();
   const [isLoading, setIsLoading] = useState(false);
@@ -29,7 +38,11 @@ export default function SetNewPassword({ token }: { token: string }) {
     setIsLoading(true);
     setServerError(null);
     try {
-      const res = await authApi.resetPassword(token, values.newPassword);
+      const res = await authApi.resetPassword(
+        token,
+        values.newPassword,
+        askTerms ? userTerms.documents.map((d) => d.id) : undefined,
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setServerError(data.error?.message || data.message || "Could not reset password. Please try again.");
@@ -149,8 +162,21 @@ export default function SetNewPassword({ token }: { token: string }) {
                     )}
                   />
 
-                  <Button type="submit" disabled={isLoading} className="w-full">
-                    {isLoading ? "Resetting..." : "Reset Password"}
+                  {askTerms && (
+                    <UserTermsField
+                      documents={userTerms.documents}
+                      checked={acceptsTerms}
+                      onChange={setAcceptsTerms}
+                      disabled={isLoading}
+                    />
+                  )}
+
+                  <Button
+                    type="submit"
+                    disabled={isLoading || (invite && userTerms.isLoading) || (askTerms && !acceptsTerms)}
+                    className="w-full"
+                  >
+                    {invite ? (isLoading ? "Saving..." : "Set Password") : isLoading ? "Resetting..." : "Reset Password"}
                   </Button>
 
                   <p className="text-center text-sm text-muted-foreground">

@@ -10,6 +10,7 @@ interface Profile {
     schoolId: string;
     schoolName: string;
     role: string;
+    schoolRole?: string;
     institutionType?: string;
   }>;
   [key: string]: any;

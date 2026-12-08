@@ -1,3 +1,4 @@
+import { useCurrentRole } from "@/context/TenantContext";
 import SubmitButton from "@/components/common/SubmitButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -7,9 +8,16 @@ import { useTenant } from "@/context/TenantContext";
 import { studentsApi } from "@/lib/api";
 import React from "react";
 import { StudentStatement } from "../Billing/StudentStatement";
+import { SHOW_BILLING } from "@/lib/features";
+import { useProfile } from "@/context/ProfileContext";
+import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
 import { Controller, useForm } from "react-hook-form";
 
 const ViewStudent: React.FC = () => {
+    const currentRole = useCurrentRole();
+    // Only admins add guardians; only admins and bursars see fees
+    const canManage = canManageSchoolSetup(currentRole);
+    const canSeeFees = canAccessRoute(currentRole, "/billing");
     const { selectedTenant } = useTenant();
     const schoolId = selectedTenant?.id as string;
     const { studentDetails, setStudentDetails } = useStructure();
@@ -202,7 +210,7 @@ const ViewStudent: React.FC = () => {
                                         </table>
                                     </div>
                                 )}
-                                <form onSubmit={handleGuardianSubmit(onGuardianSubmit)} className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                                {canManage && <form onSubmit={handleGuardianSubmit(onGuardianSubmit)} className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
                                     <div>
                                         <Input
                                             {...register("firstName", { required: "First name is required" })}
@@ -274,13 +282,13 @@ const ViewStudent: React.FC = () => {
                                     <div className="col-span-1 md:col-span-2 flex justify-end">
                                         <SubmitButton loading={isSubmitting} />
                                     </div>
-                                </form>
+                                </form>}
                                 {guardianError && <p className="text-red-600 mt-2">{guardianError}</p>}
                                 {/* {guardianSuccess && <p className="text-green-600 mt-2">{guardianSuccess}</p>} */}
                             </div>
                         </div>
                     )}
-                    {studentDetails.details?.id && !studentDetails.loading && (
+                    {SHOW_BILLING && canSeeFees && studentDetails.details?.id && !studentDetails.loading && (
                         <div className="mt-6 w-full rounded-lg border border-slate-200 bg-white p-6 shadow">
                             <StudentStatement studentId={studentDetails.details.id} />
                         </div>
