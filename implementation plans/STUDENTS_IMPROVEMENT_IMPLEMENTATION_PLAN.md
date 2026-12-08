@@ -1,6 +1,6 @@
 # Students Improvement Implementation Plan
 
-> **Progress: 78%** · 26 of 33 tasks done · auto-updated by `npm run plans:progress`
+> **Progress: 82%** · 28 of 34 tasks done · auto-updated by `npm run plans:progress`
 
 Tracks the work to close the gaps in the Students area (directory, details, enrolments).
 Tick items as they land; add notes and decisions under each phase.
@@ -135,15 +135,41 @@ Review of the Promotions page (2026-12-08). 1–3 are about data safety and come
       and "Not enrolled in a class yet"). It now shows "Completed O-Level" and "Completed Senior 4
       (end of O-Level)", with no Promote/Retain buttons.
 
-## Phase 4 — Later
+## Phase 4 — Everyday gaps in Students (review 2026-12-08)
 
-- [ ] Change a guardian's relation after adding them (needs a small backend endpoint)
-- [ ] Student Enrollments loads as soon as year + class are chosen; default to the current year
-- [ ] Directory filters: class, status, gender
-- [ ] A page per student (`/students/STU003`) instead of the Student Details tab, so it can be linked
-- [ ] One date format everywhere (directory and enrolments tables still use the browser's format)
-- [ ] Split `Students.tsx` (~1,450 lines) into one file per tab; remove the hidden Assessments code
-- [ ] Replace `confirm()` and "Failed to …" toasts with dialogs and the backend's real messages
+Replaces the earlier Phase 4 list (its items are merged in here).
+
+- [x] 1. **A list of all students.** The Student Directory only lists students who have never been
+      enrolled; once in a class they only appear under Student Enrollments, one class at a time.
+      → Directory lists everyone with their current class, filtered: In a class / Not enrolled yet /
+      Completed / Left (Bulk Enroll works from "Not enrolled yet").
+      Done (2026-12-08): new `GET /students/directory` returns every student with where they stand
+      now (`src/students/student-standing.ts`): In a class (class · year) / Not enrolled yet /
+      Completed / Left. The Student Directory uses it, with filter chips and counts, and a Class
+      column instead of the raw status. Classes keeps the "never enrolled" list for enrolling.
+- [x] 2. **Record a student leaving mid-year** (transfer, drop-out, expulsion). → "Mark as left" with a
+      date and reason: ends their class placement (`withdrawn`), keeps their history, takes them off
+      current class lists and new invoices.
+      Done (2026-12-08): "Mark as left" on Student Details (reason: transferred / dropped out /
+      expelled / other, date, note). Ends the current placement as `withdrawn`, removes later
+      placements not yet started, sets the student inactive, and records it in Class history
+      (migration `20261208170000_placement_event_leave` adds LEAVE; test DB only).
+      Leaving in the holidays before a class starts (already promoted/repeated for next year) is
+      allowed: that class is closed as left from its start ("before starting Senior 1").
+      Verified on the test DB (restored after): Ruth left Senior 5 · 2026; Deniso left before
+      starting Senior 1 · 2027; both show as Left in the directory, details and history.
+      Decision: a student who left is excluded from "in the class that year" lists (results,
+      report cards, invoices for that year). Revisit if schools need report cards for leavers.
+- [ ] 3. **Student Enrollments in one step:** load as soon as year + class are chosen; current year
+      pre-selected (as on Promotions).
+- [ ] 4. **Change a guardian's relation** after adding them (needs a small backend endpoint).
+- [ ] 5. **One date format** ("3 Apr 2012") in the directory and enrolments tables.
+- [ ] 6. **Old-style messages:** replace "Failed to …" toasts and `confirm()` with dialogs and the
+      backend's real messages.
+- [ ] 7. **A page per student** (`/students/STU003`) instead of the Student Details tab, so it can be
+      linked to, bookmarked and reached with Back.
+- [ ] 8. **Split `Students.tsx`** (~1,450 lines) into one file per tab; remove the hidden Assessments
+      code.
 
 ---
 

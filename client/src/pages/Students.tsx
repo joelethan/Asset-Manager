@@ -18,9 +18,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
-import { useCreateStudent, useStudents } from "@/hooks/use-students";
+import { useCreateStudent, useStudentDirectory } from "@/hooks/use-students";
 import { useToast } from "@/hooks/use-toast";
-import { academicYearsApi, assessmentsApi, classroomDefinitionsApi, enrollmentsApi, type EnrolledClass, studentsApi, subjectsApi, termTemplatesApi } from "@/lib/api";
+import { academicYearsApi, assessmentsApi, classroomDefinitionsApi, enrollmentsApi, type EnrolledClass, type Standing, studentsApi, subjectsApi, termTemplatesApi } from "@/lib/api";
 import { AlertCircle, ArrowRight, CheckCircle2, DownloadCloud, Loader2, Plus, Trash2, UploadCloud, Users } from "lucide-react";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -137,7 +137,9 @@ export default function Students() {
   const lastNameValue = watch("lastName");
 
   // Student states and queries
-  const { data: studentsData, refetch: refetchStudents, isLoading: loadingStudents } = useStudents(schoolId);
+  const { data: studentsData, refetch: refetchStudents, isLoading: loadingStudents } = useStudentDirectory(schoolId);
+  /** Directory filter: everyone, or one standing */
+  const [standingFilter, setStandingFilter] = useState<"ALL" | Standing>("ALL");
   const createStudent = useCreateStudent();
 
   // Bulk enrollment states
@@ -216,6 +218,8 @@ export default function Students() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   const students = Array.isArray(studentsData) ? studentsData : studentsData?.data ?? [];
+  const standingCount = (st: Standing) => students.filter((x: any) => x.placement?.standing === st).length;
+  const shownStudents = standingFilter === "ALL" ? students : students.filter((x: any) => x.placement?.standing === standingFilter);
 
   // Enrolments on screen match the current selection (changing year or class hides the old list)
   const isViewLoaded = !!loadedView && loadedView.year === viewYear && loadedView.definition === viewDefinition;
@@ -655,13 +659,37 @@ export default function Students() {
               </CardContent>
             </Card>
           ) : (
+            <>
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter students">
+              {([
+                ["ALL", "All", students.length],
+                ["IN_CLASS", "In a class", standingCount("IN_CLASS")],
+                ["NOT_ENROLLED", "Not enrolled yet", standingCount("NOT_ENROLLED")],
+                ["COMPLETED", "Completed", standingCount("COMPLETED")],
+                ["LEFT", "Left", standingCount("LEFT")],
+              ] as const).map(([key, label, n]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={standingFilter === key}
+                  onClick={() => setStandingFilter(key)}
+                  className={`rounded-full border px-3 py-1 text-sm transition ${
+                    standingFilter === key ? "border-primary bg-primary text-primary-foreground" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                  }`}
+                >
+                  {label} <span className={standingFilter === key ? "opacity-80" : "text-slate-400"}>{n}</span>
+                </button>
+              ))}
+            </div>
             <StudentsTable
-              students={students}
+              students={shownStudents}
               onRefresh={refetchStudents}
               onSelectionChange={(students) => setSelectedStudents(students as any)}
               selectedIds={selectedStudents.map((s: Student) => s.id)}
               canEdit={canManage}
             />
+            </>
           )}
         </TabsContent>
 
@@ -1462,7 +1490,7 @@ function StudentsTableSkeleton() {
           <table className="w-full table-auto border-collapse text-left">
             <thead>
               <tr className="bg-gray-100">
-                {["", "Student No", "Reg No", "Student Name", "Gender", "Status", "Birth Date", "Joined", ""].map((h, i) => (
+                {["", "Student No", "Reg No", "Student Name", "Gender", "Class", "Birth Date", "Joined", ""].map((h, i) => (
                   <th key={i} className="px-3 py-2 text-sm font-medium text-slate-500">{h}</th>
                 ))}
               </tr>

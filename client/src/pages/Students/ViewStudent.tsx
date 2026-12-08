@@ -18,7 +18,8 @@ import { EditStudentDialog } from "./EditStudentDialog";
 import { PlacementDialog, type PlacementAction } from "./PlacementDialog";
 import { takeStudentEditRequest } from "@/lib/student-edit-request";
 import { Button } from "@/components/ui/button";
-import { ArrowUpRight, Pencil, Repeat } from "lucide-react";
+import { ArrowUpRight, LogOut, Pencil, Repeat } from "lucide-react";
+import { LeaveDialog } from "./LeaveDialog";
 import { SHOW_BILLING } from "@/lib/features";
 import { useProfile } from "@/context/ProfileContext";
 import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
@@ -34,6 +35,7 @@ const ViewStudent: React.FC = () => {
     const { toast } = useToast();
     const [editing, setEditing] = React.useState(false);
     const [placing, setPlacing] = React.useState<PlacementAction | null>(null);
+    const [leaving, setLeaving] = React.useState(false);
 
     // Opened from the directory's pencil button: show the edit form once this student has loaded
     React.useEffect(() => {
@@ -138,7 +140,9 @@ const ViewStudent: React.FC = () => {
                                     )}
                                     <div className="font-semibold text-lg text-slate-900 mt-2">{studentDetails.details.first_name} {studentDetails.details.last_name}</div>
                                     <div className="text-sm text-slate-500 mt-1">
-                                        {studentDetails.details.current_enrollment?.status === "completed" ? (
+                                        {studentDetails.details.current_enrollment?.status === "left" ? (
+                                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">Left the school</span>
+                                        ) : studentDetails.details.current_enrollment?.status === "completed" ? (
                                             <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-700">
                                                 Completed {studentDetails.details.current_enrollment.classroom_definition.level ?? studentDetails.details.current_enrollment.classroom_definition.name}
                                             </span>
@@ -160,6 +164,7 @@ const ViewStudent: React.FC = () => {
                                     <CurrentClass
                                         enrollment={studentDetails.details.current_enrollment}
                                         onPlace={canManage ? setPlacing : undefined}
+                                        onLeave={canManage ? () => setLeaving(true) : undefined}
                                     />
                                 </div>
                                 <ClassHistory studentId={studentDetails.details.id} refreshKey={studentDetails.details.current_enrollment?.id ?? ""} />
@@ -189,6 +194,16 @@ const ViewStudent: React.FC = () => {
                     onSaved={() => fetchStudentDetails(studentDetails.details.student_no || studentDetails.identity)}
                 />
             )}
+            {leaving && studentDetails.details?.current_enrollment?.status === "active" && (
+                <LeaveDialog
+                    schoolId={schoolId}
+                    student={studentDetails.details}
+                    className={studentDetails.details.current_enrollment.classroom_definition.name}
+                    joinedOn={studentDetails.details.current_enrollment.start_date}
+                    onClose={() => setLeaving(false)}
+                    onDone={() => fetchStudentDetails(studentDetails.identity)}
+                />
+            )}
             {placing && studentDetails.details?.current_enrollment && (
                 <PlacementDialog
                     action={placing}
@@ -208,7 +223,9 @@ const ViewStudent: React.FC = () => {
 interface CurrentEnrollment {
     id: string;
     /** "completed": their last class was finished (e.g. Senior 4 ends O-Level) and they're not in a class now */
-    status?: "active" | "completed";
+    status?: "active" | "completed" | "left";
+    /** Why they left (when status is "left") */
+    leftReason?: string | null;
     end_date?: string | null;
     start_date: string;
     type: string | null;
@@ -219,7 +236,15 @@ interface CurrentEnrollment {
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /** The class the student is enrolled in now (or most recently). */
-function CurrentClass({ enrollment, onPlace }: { enrollment?: CurrentEnrollment | null; onPlace?: (action: PlacementAction) => void }) {
+function CurrentClass({
+    enrollment,
+    onPlace,
+    onLeave,
+}: {
+    enrollment?: CurrentEnrollment | null;
+    onPlace?: (action: PlacementAction) => void;
+    onLeave?: () => void;
+}) {
     return (
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
             <div className="mb-3 flex items-center gap-2 font-semibold text-slate-700">
@@ -227,6 +252,15 @@ function CurrentClass({ enrollment, onPlace }: { enrollment?: CurrentEnrollment 
             </div>
             {!enrollment ? (
                 <p className="text-slate-500">Not enrolled in a class yet.</p>
+            ) : enrollment.status === "left" ? (
+                <div className="space-y-1">
+                    <p className="font-semibold text-slate-800">Left the school</p>
+                    <p className="text-slate-500">
+                        Was in {enrollment.classroom_definition.name} ({enrollment.academic_year.name})
+                        {enrollment.end_date ? ` until ${fmtDate(enrollment.end_date)}` : ""}.
+                    </p>
+                    {enrollment.leftReason && <p className="text-slate-600">{enrollment.leftReason}</p>}
+                </div>
             ) : enrollment.status === "completed" ? (
                 <div className="space-y-1">
                     <p className="font-semibold text-indigo-700">
@@ -265,7 +299,7 @@ function CurrentClass({ enrollment, onPlace }: { enrollment?: CurrentEnrollment 
                     )}
                 </dl>
             )}
-            {enrollment && enrollment.status !== "completed" && onPlace && (
+            {enrollment && enrollment.status === "active" && onPlace && (
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
                     <Button size="sm" variant="outline" onClick={() => onPlace("promote")}>
                         <ArrowUpRight className="mr-1.5 h-3.5 w-3.5" /> Promote
@@ -273,6 +307,11 @@ function CurrentClass({ enrollment, onPlace }: { enrollment?: CurrentEnrollment 
                     <Button size="sm" variant="ghost" onClick={() => onPlace("retain")}>
                         <Repeat className="mr-1.5 h-3.5 w-3.5" /> Retain
                     </Button>
+                    {onLeave && (
+                        <Button size="sm" variant="ghost" className="ml-auto text-slate-500 hover:text-red-700" onClick={onLeave}>
+                            <LogOut className="mr-1.5 h-3.5 w-3.5" /> Mark as left
+                        </Button>
+                    )}
                 </div>
             )}
         </div>
@@ -296,7 +335,9 @@ function ClassHistory({ studentId, refreshKey }: { studentId: string; refreshKey
             ? `Promoted from ${e.fromClass} (${e.fromYear}) to ${e.toClass} (${e.toYear})`
             : e.action === "RETAIN"
               ? `Repeats ${e.fromClass}: ${e.fromYear} → ${e.toYear}`
-              : `Completed ${e.fromClass} (${e.fromYear})`;
+              : e.action === "LEAVE"
+                ? `Left the school from ${e.fromClass} (${e.fromYear})`
+                : `Completed ${e.fromClass} (${e.fromYear})`;
     return (
         <div className="mt-6 text-sm">
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Class history</h4>

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { requestStudentEdit } from "@/lib/student-edit-request";
+import type { StudentPlacement } from "@/lib/api";
 import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,8 @@ type Student = {
   date_of_birth?: string;
   avatar_url?: string;
   created_at?: string;
+  /** From the directory: where they stand now */
+  placement?: StudentPlacement;
 };
 
 export default function StudentsTable({
@@ -192,7 +195,7 @@ export default function StudentsTable({
                 <th className="px-3 py-2 text-sm font-medium">Reg No</th>
                 <th className="px-3 py-2 text-sm font-medium">Student Name</th>
                 <th className="px-3 py-2 text-sm font-medium">Gender</th>
-                <th className="px-3 py-2 text-sm font-medium">Status</th>
+                <th className="px-3 py-2 text-sm font-medium">Class</th>
                 <th className="px-3 py-2 text-sm font-medium">Birth Date</th>
                 <th className="px-3 py-2 text-sm font-medium">Joined</th>
                 <th className="px-3 py-2 text-sm font-medium text-right">Actions</th>
@@ -228,15 +231,8 @@ export default function StudentsTable({
                     </div>
                   </td>
                   <td className="px-3 text-sm font-medium">{s.gender || "-"}</td>
-                  <td className="px-3 text-sm font-medium">
-                    <span className={`px-2 py-1 rounded-md text-xs font-medium ${s.status === "active"
-                      ? "bg-green-100 text-green-700"
-                      : s.status === "inactive"
-                        ? "bg-red-100 text-red-700"
-                        : "bg-slate-100 text-slate-700"
-                      }`}>
-                      {s.status || "-"}
-                    </span>
+                  <td className="px-3 text-sm">
+                    <StandingBadge placement={s.placement} />
                   </td>
                   <td className="px-3 text-sm font-medium">{s.date_of_birth ? new Date(s.date_of_birth).toLocaleDateString() : "-"}</td>
                   <td className="px-3 text-sm font-medium">{s.created_at ? new Date(s.created_at).toLocaleDateString() : "-"}</td>
@@ -286,4 +282,25 @@ export default function StudentsTable({
       </CardContent>
     </Card>
   );
+}
+
+/** Current class, or why they're not in one */
+function StandingBadge({ placement }: { placement?: StudentPlacement }) {
+  const base = "inline-block rounded-md px-2 py-1 text-xs font-medium";
+  if (!placement) return <span className="text-slate-400">—</span>;
+  switch (placement.standing) {
+    case "IN_CLASS":
+      return (
+        <span className={`${base} bg-green-100 text-green-700`} title={placement.yearName ?? undefined}>
+          {placement.className}
+          {placement.yearName ? <span className="font-normal opacity-70"> · {placement.yearName}</span> : null}
+        </span>
+      );
+    case "COMPLETED":
+      return <span className={`${base} bg-indigo-50 text-indigo-700`}>Completed {placement.className}</span>;
+    case "LEFT":
+      return <span className={`${base} bg-slate-100 text-slate-600`}>Left{placement.className ? ` (was ${placement.className})` : ""}</span>;
+    default:
+      return <span className={`${base} bg-amber-50 text-amber-800`}>Not enrolled yet</span>;
+  }
 }

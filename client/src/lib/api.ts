@@ -196,6 +196,11 @@ export const studentsApi = {
   importStudents: (schoolId: string, formData: FormData) =>
     // Use postForm so multipart/form-data is sent correctly
     apiClient.postForm(`/students/import/validate?schoolId=${schoolId}`, formData),
+  /** Every student with where they stand now (in a class / not enrolled / completed / left) */
+  directory: (schoolId: string) => apiClient.get(`/students/directory?schoolId=${schoolId}`),
+  /** The student left the school; ends their class placement (history kept) */
+  markAsLeft: (schoolId: string, studentId: string, data: { date: string; reason: LeaveReason; note?: string }) =>
+    apiClient.post(`/students/${studentId}/leave?schoolId=${schoolId}`, data),
   /** Class moves (promote / repeat / complete), newest first, with who made them */
   placementHistory: (studentId: string) => apiClient.get(`/students/${studentId}/placement-history`),
   /** Personal and contact details; blanks clear optional fields, dateOfBirth is DD-MM-YYYY */
@@ -574,7 +579,7 @@ export interface PromotionOverview {
 }
 export interface PlacementHistoryEntry {
   id: string;
-  action: "PROMOTE" | "RETAIN" | "COMPLETE";
+  action: "PROMOTE" | "RETAIN" | "COMPLETE" | "LEAVE";
   fromClass: string;
   fromYear: string;
   toClass: string | null;
@@ -612,3 +617,103 @@ export interface EnrolledClass {
     };
   }[];
 }
+
+export type Standing = "IN_CLASS" | "NOT_ENROLLED" | "COMPLETED" | "LEFT";
+export interface StudentPlacement {
+  standing: Standing;
+  className: string | null;
+  yearName: string | null;
+  /** When they left or completed */
+  since: string | null;
+}
+export type LeaveReason = "TRANSFERRED" | "DROPPED_OUT" | "EXPELLED" | "OTHER";
+export const LEAVE_REASON_LABELS: Record<LeaveReason, string> = {
+  TRANSFERRED: "Transferred to another school",
+  DROPPED_OUT: "Dropped out",
+  EXPELLED: "Expelled",
+  OTHER: "Other",
+};
+
+// Support view: sign-ins and time on Atom (super admins)
+export interface ActivityUser {
+  id: string;
+  name: string;
+  email: string;
+  accountRole: string;
+  isActive: boolean;
+  schools: { id: string; name: string; role: string }[];
+  lastSeen: string | null;
+  onNow: boolean;
+  sessions30d: number;
+  activeSeconds30d: number;
+}
+export type SessionStatus = "ON_NOW" | "IDLE" | "SIGNED_OUT" | "PASSWORD_CHANGED" | "REVOKED" | "ENDED" | "TIMED_OUT";
+export interface ActivitySessions {
+  user: { id: string; name: string; email: string };
+  sessions: {
+    id: string;
+    signedInAt: string;
+    lastActiveAt: string | null;
+    activeSeconds: number;
+    device: string;
+    location: string | null;
+    ipAddress: string | null;
+    school: string | null;
+    status: SessionStatus;
+    endedAt: string | null;
+  }[];
+}
+export const activityApi = {
+  users: () => apiClient.get("/platform/activity/users"),
+  sessions: (userId: string) => apiClient.get(`/platform/activity/users/${userId}/sessions`),
+};
+
+// Audit trail
+export type AuditScope = "mine" | "school" | "all";
+export type AuditAction = "CREATE" | "UPDATE" | "DELETE" | "VIEW" | "EXPORT" | "ACTION";
+export interface AuditChange {
+  model: string;
+  id: string | null;
+  op: "CREATE" | "UPDATE" | "DELETE";
+  label: string | null;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+  count?: number;
+}
+export interface AuditEntry {
+  id: string;
+  at: string;
+  action: AuditAction;
+  description: string;
+  entityType: string | null;
+  entityId: string | null;
+  school: string | null;
+  schoolId: string | null;
+  actorRole: string | null;
+  changes: AuditChange[] | null;
+  actorId: string | null;
+  /** "Atom support" for support staff, when the viewer is a school */
+  actorName: string;
+  isSupport: boolean;
+  /** Only shown to Atom support */
+  ipAddress: string | null;
+}
+export interface AuditFilters {
+  scope: AuditScope;
+  schoolId?: string;
+  actorId?: string;
+  action?: AuditAction;
+  from?: string;
+  to?: string;
+  q?: string;
+  cursor?: string;
+}
+export const auditApi = {
+  list: (f: AuditFilters) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(f)) if (v) q.set(k, String(v));
+    return apiClient.get(`/audit?${q}`);
+  },
+  people: (scope: AuditScope, schoolId?: string) =>
+    apiClient.get(`/audit/people?scope=${scope}${schoolId ? `&schoolId=${encodeURIComponent(schoolId)}` : ""}`),
+};
