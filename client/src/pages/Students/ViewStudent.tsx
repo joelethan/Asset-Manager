@@ -7,16 +7,15 @@ import { Check, Copy, GraduationCap } from "lucide-react";
 import SubmitButton from "@/components/common/SubmitButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
 import { studentsApi } from "@/lib/api";
 import React from "react";
 import { StudentStatement } from "../Billing/StudentStatement";
+import { GuardiansPanel } from "./GuardiansPanel";
 import { SHOW_BILLING } from "@/lib/features";
 import { useProfile } from "@/context/ProfileContext";
 import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
-import { Controller, useForm } from "react-hook-form";
 
 const ViewStudent: React.FC = () => {
     const currentRole = useCurrentRole();
@@ -61,48 +60,6 @@ const ViewStudent: React.FC = () => {
         await fetchStudentDetails(studentDetails.identity);
     };
 
-    // Guardian form state with react-hook-form
-    const {
-        register,
-        handleSubmit: handleGuardianSubmit,
-        reset,
-        control,
-        formState: { errors, isSubmitting, touchedFields, submitCount }
-    } = useForm({
-        mode: "onTouched",
-        reValidateMode: "onChange"
-    });
-    const [guardianError, setGuardianError] = React.useState<string | null>(null);
-    // const [guardianSuccess, setGuardianSuccess] = React.useState<string | null>(null);
-
-    const onGuardianSubmit = async (data: any) => {
-        setGuardianError(null);
-        // setGuardianSuccess(null);
-        try {
-            const studentId = studentDetails.details?.id;
-            if (!studentId) {
-                setGuardianError("Student ID not found.");
-                return;
-            }
-            const response = await studentsApi.addGuardian(studentId, {
-                firstName: data.firstName,
-                lastName: data.lastName,
-                email: data.email,
-                phone: data.phone,
-                relation: data.relation
-            });
-            if (response.ok) {
-                // setGuardianSuccess("Guardian added successfully!");
-                reset();
-                await fetchStudentDetails(studentDetails.identity);
-            } else {
-                setGuardianError("Failed to add guardian.");
-            }
-        } catch (err) {
-            setGuardianError("Failed to add guardian.");
-        }
-    };
-
     return (
         <Card className="border-slate-200 w-full">
             <CardContent className="p-6">
@@ -135,7 +92,7 @@ const ViewStudent: React.FC = () => {
                     )}
                     {studentDetails.details && Object.keys(studentDetails.details).length > 0 && (
                         <div className="mt-8 w-full bg-white rounded-lg shadow border border-slate-200 p-6 flex flex-col md:flex-row gap-6">
-                            <div className="flex flex-col md:w-1/3 w-full md:border-r md:border-slate-200 md:pr-6">
+                            <div className="flex flex-col md:w-3/5 w-full md:border-r md:border-slate-200 md:pr-6">
                                 <div className="flex flex-col items-center mb-6 md:border-b md:border-slate-200 md:pb-3">
                                     {canManage ? (
                                         <div className="mb-3">
@@ -169,120 +126,20 @@ const ViewStudent: React.FC = () => {
                                     <div className="font-semibold text-lg text-slate-900 mt-2">{studentDetails.details.first_name} {studentDetails.details.last_name}</div>
                                     <div className="text-sm text-slate-500 mt-1">{studentDetails.details.status === "active" ? "Active" : "Inactive"}</div>
                                 </div>
-                                <CurrentClass enrollment={studentDetails.details.current_enrollment} />
-                                <StudentFacts student={studentDetails.details} />
-                            </div>
-                            <div className="flex-1 md:w-2/3 w-full px-0 md:px-6">
-                                <div className="mb-6">
-                                    <span className="text-lg font-semibold text-slate-700">Guardians</span>
+                                {/* Side by side on wide screens, stacked otherwise */}
+                                <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+                                    <StudentFacts student={studentDetails.details} />
+                                    <CurrentClass enrollment={studentDetails.details.current_enrollment} />
                                 </div>
-                                {studentDetails.details.guardians && studentDetails.details.guardians.length > 0 && (
-                                    <div className="mb-6 overflow-x-auto">
-                                        <table className="w-full text-left table-auto border-collapse">
-                                            <thead>
-                                                <tr className="bg-gray-100">
-                                                    <th className="px-3 py-2 text-sm font-medium">Name</th>
-                                                    <th className="px-3 py-2 text-sm font-medium">Relation</th>
-                                                    <th className="px-3 py-2 text-sm font-medium">Email</th>
-                                                    <th className="px-3 py-2 text-sm font-medium">Phone</th>
-                                                    <th className="px-3 py-2 text-sm font-medium">Is Primary?</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {studentDetails.details.guardians.map((g: any, i: number) => (
-                                                    <tr key={g.id || i} className="border-t">
-                                                        <td className="px-3 py-2 text-sm">{`${g.first_name || ''} ${g.last_name || ''}`}</td>
-                                                        <td className="px-3 py-2 text-sm">{g.relation}</td>
-                                                        <td className="px-3 py-2 text-sm">{g.email}</td>
-                                                        <td className="px-3 py-2 text-sm">{g.phone}</td>
-                                                        <td className="px-3 py-2 text-sm">
-                                                            {g.is_primary ? (
-                                                                <span className="px-2 py-0.5 rounded bg-green-100 text-green-700 text-xs font-semibold border border-green-300">Primary</span>
-                                                            ) : (
-                                                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-semibold border border-slate-300">Not_Primary</span>
-                                                            )}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                                {canManage && <form onSubmit={handleGuardianSubmit(onGuardianSubmit)} className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
-                                    <div>
-                                        <Input
-                                            {...register("firstName", { required: "First name is required" })}
-                                            placeholder="First Name"
-                                            disabled={isSubmitting}
-                                        />
-                                        {errors.firstName && (touchedFields.firstName || submitCount > 0) && typeof errors.firstName.message === 'string' && (
-                                            <span className="text-xs text-red-600">{errors.firstName.message}</span>
-                                        )}
-                                    </div>
-                                    <div>
-                                        <Input
-                                            {...register("lastName", { required: "Last name is required" })}
-                                            placeholder="Last Name"
-                                            disabled={isSubmitting}
-                                        />
-                                        {errors.lastName && (touchedFields.lastName || submitCount > 0) && typeof errors.lastName.message === 'string' && (
-                                            <span className="text-xs text-red-600">{errors.lastName.message}</span>
-                                        )}
-                                    </div>
-                                    <div>
-                                        <Input
-                                            {...register("email", { required: "Email is required", pattern: { value: /^[^@\s]+@[^@\s]+\.[^@\s]+$/, message: "Invalid email address" } })}
-                                            placeholder="Email"
-                                            type="email"
-                                            disabled={isSubmitting}
-                                        />
-                                        {errors.email && (touchedFields.email || submitCount > 0) && typeof errors.email.message === 'string' && (
-                                            <span className="text-xs text-red-600">{errors.email.message}</span>
-                                        )}
-                                    </div>
-                                    <div>
-                                        <Input
-                                            {...register("phone", { required: "Phone is required", pattern: { value: /^\d{10,}$/, message: "Invalid phone number" } })}
-                                            placeholder="Phone"
-                                            disabled={isSubmitting}
-                                        />
-                                        {errors.phone && (touchedFields.phone || submitCount > 0) && typeof errors.phone.message === 'string' && (
-                                            <span className="text-xs text-red-600">{errors.phone.message}</span>
-                                        )}
-                                    </div>
-                                    <div className="col-span-1 md:col-span-2">
-                                        <Controller
-                                            name="relation"
-                                            control={control}
-                                            rules={{ required: "Relation is required" }}
-                                            render={({ field }) => (
-                                                <Select
-                                                    value={field.value || ""}
-                                                    onValueChange={field.onChange}
-                                                    disabled={isSubmitting}
-                                                >
-                                                    <SelectTrigger id="relation">
-                                                        <SelectValue placeholder="Select Relation" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="Mother">Mother</SelectItem>
-                                                        <SelectItem value="Father">Father</SelectItem>
-                                                        <SelectItem value="Guardian">Guardian</SelectItem>
-                                                        <SelectItem value="Other">Other</SelectItem>
-                                                    </SelectContent>
-                                                </Select>
-                                            )}
-                                        />
-                                        {errors.relation && (touchedFields.relation || submitCount > 0) && typeof errors.relation.message === 'string' && (
-                                            <span className="text-xs text-red-600">{errors.relation.message}</span>
-                                        )}
-                                    </div>
-                                    <div className="col-span-1 md:col-span-2 flex justify-end">
-                                        <SubmitButton loading={isSubmitting} />
-                                    </div>
-                                </form>}
-                                {guardianError && <p className="text-red-600 mt-2">{guardianError}</p>}
-                                {/* {guardianSuccess && <p className="text-green-600 mt-2">{guardianSuccess}</p>} */}
+                            </div>
+                            <div className="md:w-2/5 w-full min-w-0 px-0 md:pl-2">
+                                <GuardiansPanel
+                                    studentId={studentDetails.details.id}
+                                    studentName={`${studentDetails.details.first_name ?? ""} ${studentDetails.details.last_name ?? ""}`.trim()}
+                                    guardians={studentDetails.details.guardians ?? []}
+                                    canManage={canManage}
+                                    onChanged={() => fetchStudentDetails(studentDetails.identity)}
+                                />
                             </div>
                         </div>
                     )}
@@ -309,7 +166,7 @@ const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "n
 /** The class the student is enrolled in now (or most recently). */
 function CurrentClass({ enrollment }: { enrollment?: CurrentEnrollment | null }) {
     return (
-        <div className="mb-6 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
             <div className="mb-3 flex items-center gap-2 font-semibold text-slate-700">
                 <GraduationCap className="h-4 w-4 text-primary" /> Current class
             </div>

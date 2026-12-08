@@ -1,4 +1,5 @@
 import { useCurrentRole } from "@/context/TenantContext";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/common/ImageUpload";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
@@ -134,7 +135,7 @@ export default function Students() {
   const lastNameValue = watch("lastName");
 
   // Student states and queries
-  const { data: studentsData, refetch: refetchStudents } = useStudents(schoolId);
+  const { data: studentsData, refetch: refetchStudents, isLoading: loadingStudents } = useStudents(schoolId);
   const createStudent = useCreateStudent();
 
   // Bulk enrollment states
@@ -154,6 +155,7 @@ export default function Students() {
   const [viewYears, setViewYears] = useState<any[]>([]);
   const [viewDefinitions, setViewDefinitions] = useState<any[]>([]);
   const [enrolledStudents, setEnrolledStudents] = useState<any[]>([]);
+  const [loadedView, setLoadedView] = useState<{ year: string; definition: string } | null>(null);
   const [loadingViewYears, setLoadingViewYears] = useState(false);
   const [loadingViewDefinitions, setLoadingViewDefinitions] = useState(false);
 
@@ -212,6 +214,11 @@ export default function Students() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   const students = Array.isArray(studentsData) ? studentsData : studentsData?.data ?? [];
+
+  // Enrolments on screen match the current selection (changing year or class hides the old list)
+  const isViewLoaded = !!loadedView && loadedView.year === viewYear && loadedView.definition === viewDefinition;
+  const viewClassName = structure?.definitionsOptions?.find((d: any) => String(d.id) === viewDefinition)?.name ?? "this class";
+  const viewYearName = structure?.years?.find((y: any) => String(y.id) === viewYear)?.name ?? "this year";
 
   // Upload state
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -360,9 +367,11 @@ export default function Students() {
       } else {
         setEnrolledStudents([]);
       }
+      setLoadedView({ year: viewYear, definition: definitionId });
     } catch (error: any) {
       toast({ title: "Error", description: "Failed to load enrolled students", variant: "destructive" });
       setEnrolledStudents([]);
+      setLoadedView(null);
     } finally {
       setLoadingEnrolled(false);
     }
@@ -631,7 +640,9 @@ export default function Students() {
               </CardContent>
             </Card>
           )}
-          {students.length === 0 ? (
+          {loadingStudents || (!studentsData && !!schoolId) ? (
+            <StudentsTableSkeleton />
+          ) : students.length === 0 ? (
             <Card className="border-slate-200">
               <CardContent className="pt-6">
                 <div className="flex flex-col items-center justify-center min-h-[300px] text-center">
@@ -1105,7 +1116,7 @@ export default function Students() {
                   </table>
                 </div>
               )}
-              {!loadingEnrolled && enrolledStudents.length > 0 && (
+              {!loadingEnrolled && isViewLoaded && enrolledStudents.length > 0 && (
                 <div className="mt-6 overflow-x-auto">
                   <table className="w-full text-left table-auto border-collapse">
                     <thead>
@@ -1135,11 +1146,23 @@ export default function Students() {
                   </table>
                 </div>
               )}
-              {!loadingEnrolled && enrolledStudents.length === 0 && viewDefinition && (
-                <div className="mt-6 text-gray-500 text-center">
-                  <div className="mb-2 font-semibold">No students enrolled in this classroom definition.</div>
-                  <div className="text-sm">Try changing the filters or check if students have been enrolled for this classroom.</div>
-                </div>
+              {!loadingEnrolled && isViewLoaded && enrolledStudents.length === 0 && (
+                <EmptyState
+                  icon={<Users className="h-8 w-8 text-slate-300" />}
+                  title={`No students enrolled in ${viewClassName} for ${viewYearName}`}
+                  text={
+                    canManage
+                      ? "To enroll students, open the Student Directory tab, select them and use Bulk Enroll."
+                      : "A School Admin can enroll students into this class."
+                  }
+                />
+              )}
+              {!loadingEnrolled && !isViewLoaded && (
+                <EmptyState
+                  icon={<Users className="h-8 w-8 text-slate-300" />}
+                  title="See who's in a class"
+                  text="Choose an academic year and a classroom, then select Load Enrolled Students."
+                />
               )}
             </CardContent>
           </Card>
@@ -1373,5 +1396,61 @@ export default function Students() {
         </TabsContent>
       </Tabs>
     </AppLayout>
+  );
+}
+
+/** A friendly message where a list would be. */
+function EmptyState({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <div className="mt-6 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 px-6 py-12 text-center">
+      <div className="mb-3">{icon}</div>
+      <h3 className="font-semibold text-slate-900">{title}</h3>
+      <p className="mt-1 max-w-sm text-sm text-slate-500">{text}</p>
+    </div>
+  );
+}
+
+/** Placeholder rows shaped like the Student Directory table while students load. */
+function StudentsTableSkeleton() {
+  return (
+    <Card className="border-slate-200" aria-busy="true" aria-label="Loading students">
+      <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-9 w-full sm:w-72" />
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto">
+          <table className="w-full table-auto border-collapse text-left">
+            <thead>
+              <tr className="bg-gray-100">
+                {["", "Student No", "Reg No", "Student Name", "Gender", "Status", "Birth Date", "Joined", ""].map((h, i) => (
+                  <th key={i} className="px-3 py-2 text-sm font-medium text-slate-500">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: 8 }).map((_, i) => (
+                <tr key={i} className="border-t">
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-4" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-16" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-16" /></td>
+                  <td className="px-3 py-3">
+                    <div className="flex items-center gap-3">
+                      <Skeleton className="h-8 w-8 rounded-full" />
+                      <Skeleton className="h-4 w-32" />
+                    </div>
+                  </td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-12" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-5 w-16 rounded-full" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-20" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-20" /></td>
+                  <td className="px-3 py-3"><Skeleton className="ml-auto h-8 w-16" /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

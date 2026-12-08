@@ -252,6 +252,8 @@ export const guardiansApi = {
   getGuardians: (schoolId: string) => apiClient.get(`/guardians?schoolId=${schoolId}`),
   delete: (guardianId: string) => apiClient.delete(`/guardians/${guardianId}`),
   update: (guardianId: string, data: unknown) => apiClient.patch(`/guardians/${guardianId}`, data),
+  removeFromStudent: (studentId: string, guardianId: string) =>
+    apiClient.delete(`/guardians/${studentId}/guardians/${guardianId}`),
   setPrimary: (studentId: string, guardianId: string) =>
     apiClient.patch(`/guardians/${studentId}/guardians/${guardianId}/set-primary`),
   sendMessageToStudentGuardians: (studentId: string, data: unknown) =>
