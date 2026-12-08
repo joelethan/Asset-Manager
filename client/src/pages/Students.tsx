@@ -1,4 +1,5 @@
 import { useCurrentRole } from "@/context/TenantContext";
+import { errorMessage } from "@/lib/chat-stream";
 import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/common/ImageUpload";
@@ -19,7 +20,7 @@ import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
 import { useCreateStudent, useStudents } from "@/hooks/use-students";
 import { useToast } from "@/hooks/use-toast";
-import { academicYearsApi, assessmentsApi, classroomDefinitionsApi, enrollmentsApi, studentsApi, subjectsApi, termTemplatesApi } from "@/lib/api";
+import { academicYearsApi, assessmentsApi, classroomDefinitionsApi, enrollmentsApi, type EnrolledClass, studentsApi, subjectsApi, termTemplatesApi } from "@/lib/api";
 import { AlertCircle, ArrowRight, CheckCircle2, DownloadCloud, Loader2, Plus, Trash2, UploadCloud, Users } from "lucide-react";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -363,26 +364,14 @@ export default function Students() {
     setViewDefinition(definitionId);
     setLoadingEnrolled(true);
     try {
-      const res = await enrollmentsApi.list(viewYear, schoolId);
-      const data = await res.json();
-
-      // data structure: { academicYear, classrooms: [...], totalStudents }
-      const responseData = Array.isArray(data) ? { classrooms: data } : data;
-      const classrooms = responseData?.classrooms || [];
-
-      // Find the classroom that matches the selected definition
-      const selectedClassroom = classrooms.find(
-        (classroom: any) => String(classroom.classroomDefinition?.id) === definitionId
-      );
-
-      if (selectedClassroom) {
-        setEnrolledStudents(selectedClassroom.students || []);
-      } else {
-        setEnrolledStudents([]);
-      }
+      const res = await enrollmentsApi.list(viewYear, schoolId, definitionId);
+      if (!res.ok) throw new Error(await errorMessage(res, "Failed to load enrolled students"));
+      // { academicYear, classroomDefinition, studentCount, students: [...] }
+      const data: EnrolledClass = await res.json();
+      setEnrolledStudents(data.students ?? []);
       setLoadedView({ year: viewYear, definition: definitionId });
     } catch (error: any) {
-      toast({ title: "Error", description: "Failed to load enrolled students", variant: "destructive" });
+      toast({ title: "Couldn't load the class", description: error?.message || "Failed to load enrolled students", variant: "destructive" });
       setEnrolledStudents([]);
       setLoadedView(null);
     } finally {

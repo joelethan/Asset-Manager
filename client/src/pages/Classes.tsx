@@ -13,7 +13,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
 import { useAcademicYears } from "@/hooks/use-academic-structure";
-import { useEnrollStudent, useEnrollments } from "@/hooks/use-enrollments";
+import { useEnrollStudent } from "@/hooks/use-enrollments";
 import { useStudents } from "@/hooks/use-students";
 import { useToast } from "@/hooks/use-toast";
 import { classroomDefinitionsApi } from "@/lib/api";
@@ -97,8 +97,6 @@ export default function Classes() {
   const yearList = Array.isArray(years) ? years : [];
   const activeYear = yearList.find((y: any) => String(y.status).toLowerCase() === "active");
   const yearId = activeYear ? activeYear.id : (yearList[0]?.id ?? null);
-  const { data: enrollmentsData, refetch: refetchEnrollments } = useEnrollments(yearId ? String(yearId) : undefined, schoolId);
-  const enrollments = Array.isArray(enrollmentsData) ? enrollmentsData : [];
 
   const students = Array.isArray(studentsData) ? studentsData : studentsData?.data ?? [];
 
@@ -245,8 +243,6 @@ export default function Classes() {
       setEnrollmentForm({ studentId: "", definitionId: "", startDate: new Date().toISOString().split("T")[0] });
       setEnrollmentFormState({ isOpen: false, isLoading: false, editingId: null });
       toast({ title: "Success", description: "Student enrolled successfully" });
-      // Refresh enrollments list
-      refetchEnrollments();
     } catch (error: any) {
       toast({ title: "Error", description: error?.message || "Failed to enroll student", variant: "destructive" });
     } finally {
@@ -440,26 +436,6 @@ export default function Classes() {
                 </Alert>
               ) : (
                 <>
-                  {/* Current enrollments overview */}
-                  {enrollments.length > 0 && (
-                    <div className="mb-4">
-                      <h4 className="text-sm font-medium mb-2">Current Enrollments</h4>
-                      <div className="grid gap-2">
-                        {enrollments.map((e: any, idx: number) => (
-                          <div key={e.id ?? idx} className="p-2 border rounded flex items-center justify-between">
-                            <div className="text-sm">{e.display_name || e.name || getClassroomName(e.classroom_definition_id) || "Classroom"}</div>
-                            <div className="text-xs text-slate-500">{Array.isArray(e.students) ? `${e.students.length} students` : e.count ? `${e.count} students` : ""}</div>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="mt-2 text-right">
-                        <Button variant="ghost" onClick={() => refetchEnrollments()}>
-                          Refresh Enrollments
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
                   <form onSubmit={handleEnrollStudent} className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="student">Select Student</Label>

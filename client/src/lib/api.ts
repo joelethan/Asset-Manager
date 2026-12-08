@@ -172,8 +172,11 @@ export const classroomDefinitionsApi = {
 
 // Enrollments endpoints
 export const enrollmentsApi = {
-  list: (yearId: string, schoolId: string) =>
-    apiClient.get(`/students/enrolled/by-classroom?schoolId=${schoolId}&academicYearId=${yearId}`),
+  /** Everyone in one class that year (see EnrolledClass), each with their outcome */
+  list: (yearId: string, schoolId: string, classroomDefinitionId: string) =>
+    apiClient.get(
+      `/students/enrolled/by-classroom?schoolId=${schoolId}&academicYearId=${yearId}&classroomDefinitionId=${encodeURIComponent(classroomDefinitionId)}`,
+    ),
   delete: (enrollmentId: string) =>
     apiClient.delete(`/enrollments/${enrollmentId}`),
   create: (definitionId: string, schoolId: string, data: unknown) =>
@@ -582,4 +585,30 @@ export interface PlacementHistoryEntry {
   at: string;
   undoneAt: string | null;
   undoneBy: string | null;
+}
+
+/** One class for one year, from enrollmentsApi.list */
+export interface EnrolledClass {
+  academicYear: { id: string; name: string; startDate: string; endDate: string };
+  classroomDefinition: { id: string; name: string; level: string | null; isArchived: boolean };
+  studentCount: number;
+  students: {
+    enrollmentId: string;
+    startDate: string;
+    /** active = in the class; promoted / retained / completed = left at the end of the year */
+    outcome: { status: string; endDate: string | null; toClass: string | null; toYear: string | null };
+    student: {
+      id: string;
+      studentNo: string | null;
+      regNo: string | null;
+      firstName: string;
+      lastName: string;
+      email: string | null;
+      phone: string | null;
+      gender: string | null;
+      dateOfBirth: string | null;
+      status: string | null;
+      avatarUrl: string | null;
+    };
+  }[];
 }
