@@ -193,6 +193,17 @@ export const studentsApi = {
   importStudents: (schoolId: string, formData: FormData) =>
     // Use postForm so multipart/form-data is sent correctly
     apiClient.postForm(`/students/import/validate?schoolId=${schoolId}`, formData),
+  /** Personal and contact details; blanks clear optional fields, dateOfBirth is DD-MM-YYYY */
+  update: (studentId: string, data: Record<string, string | null>) => apiClient.patch(`/students/${studentId}`, data),
+  updateIdentifiers: (studentId: string, data: { studentNo?: string; regNo?: string }) =>
+    apiClient.patch(`/students/${studentId}/identifiers`, data),
+  /** Move to the next class in a later year (promote) or repeat the same class (retain) */
+  place: (
+    action: "promote" | "retain",
+    schoolId: string,
+    studentId: string,
+    data: { fromEnrollmentId: string; toYearId: string; toDefinitionId: string; actionDate: string; narration?: string },
+  ) => apiClient.post(`/students/${studentId}/${action}?schoolId=${schoolId}`, data),
   /** avatarUrl: a photo uploaded through Atom, or "" to remove it */
   updatePhoto: (studentId: string, avatarUrl: string) => apiClient.patch(`/students/${studentId}`, { avatarUrl }),
   studentDetails: (schoolId: string, studentNoOrRegNo: string) =>

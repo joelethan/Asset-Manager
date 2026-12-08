@@ -13,6 +13,11 @@ import { studentsApi } from "@/lib/api";
 import React from "react";
 import { StudentStatement } from "../Billing/StudentStatement";
 import { GuardiansPanel } from "./GuardiansPanel";
+import { EditStudentDialog } from "./EditStudentDialog";
+import { PlacementDialog, type PlacementAction } from "./PlacementDialog";
+import { takeStudentEditRequest } from "@/lib/student-edit-request";
+import { Button } from "@/components/ui/button";
+import { ArrowUpRight, Pencil, Repeat } from "lucide-react";
 import { SHOW_BILLING } from "@/lib/features";
 import { useProfile } from "@/context/ProfileContext";
 import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
@@ -24,8 +29,15 @@ const ViewStudent: React.FC = () => {
     const canSeeFees = canAccessRoute(currentRole, "/billing");
     const { selectedTenant } = useTenant();
     const schoolId = selectedTenant?.id as string;
-    const { studentDetails, setStudentDetails } = useStructure();
+    const { studentDetails, setStudentDetails, structure } = useStructure();
     const { toast } = useToast();
+    const [editing, setEditing] = React.useState(false);
+    const [placing, setPlacing] = React.useState<PlacementAction | null>(null);
+
+    // Opened from the directory's pencil button: show the edit form once this student has loaded
+    React.useEffect(() => {
+        if (!studentDetails.loading && takeStudentEditRequest(studentDetails.details?.student_no)) setEditing(true);
+    }, [studentDetails.loading, studentDetails.details?.student_no]);
 
     /** Saves a newly uploaded photo (or removes it) and shows it straight away. */
     const savePhoto = async (url: string | null) => {
@@ -125,11 +137,19 @@ const ViewStudent: React.FC = () => {
                                     )}
                                     <div className="font-semibold text-lg text-slate-900 mt-2">{studentDetails.details.first_name} {studentDetails.details.last_name}</div>
                                     <div className="text-sm text-slate-500 mt-1">{studentDetails.details.status === "active" ? "Active" : "Inactive"}</div>
+                                    {canManage && (
+                                        <Button variant="outline" size="sm" className="mt-3" onClick={() => setEditing(true)}>
+                                            <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit details
+                                        </Button>
+                                    )}
                                 </div>
                                 {/* Side by side on wide screens, stacked otherwise */}
                                 <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
                                     <StudentFacts student={studentDetails.details} />
-                                    <CurrentClass enrollment={studentDetails.details.current_enrollment} />
+                                    <CurrentClass
+                                        enrollment={studentDetails.details.current_enrollment}
+                                        onPlace={canManage ? setPlacing : undefined}
+                                    />
                                 </div>
                             </div>
                             <div className="md:w-2/5 w-full min-w-0 px-0 md:pl-2">
@@ -150,21 +170,41 @@ const ViewStudent: React.FC = () => {
                     )}
                 </div>
             </CardContent>
+            {editing && studentDetails.details?.id && (
+                <EditStudentDialog
+                    student={studentDetails.details}
+                    onClose={() => setEditing(false)}
+                    onSaved={() => fetchStudentDetails(studentDetails.details.student_no || studentDetails.identity)}
+                />
+            )}
+            {placing && studentDetails.details?.current_enrollment && (
+                <PlacementDialog
+                    action={placing}
+                    schoolId={schoolId}
+                    student={studentDetails.details}
+                    enrollment={studentDetails.details.current_enrollment}
+                    years={(structure?.years ?? []) as any}
+                    classes={(structure?.definitionsOptions ?? []) as any}
+                    onClose={() => setPlacing(null)}
+                    onDone={() => fetchStudentDetails(studentDetails.identity)}
+                />
+            )}
         </Card>
     );
 };
 
 interface CurrentEnrollment {
+    id: string;
     start_date: string;
     type: string | null;
-    classroom_definition: { name: string; level: string | null };
-    academic_year: { name: string; start_date: string; end_date: string; status: string };
+    classroom_definition: { id: string; name: string; level: string | null };
+    academic_year: { id: string; name: string; start_date: string; end_date: string; status: string };
 }
 
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /** The class the student is enrolled in now (or most recently). */
-function CurrentClass({ enrollment }: { enrollment?: CurrentEnrollment | null }) {
+function CurrentClass({ enrollment, onPlace }: { enrollment?: CurrentEnrollment | null; onPlace?: (action: PlacementAction) => void }) {
     return (
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
             <div className="mb-3 flex items-center gap-2 font-semibold text-slate-700">
@@ -198,6 +238,16 @@ function CurrentClass({ enrollment }: { enrollment?: CurrentEnrollment | null })
                         </>
                     )}
                 </dl>
+            )}
+            {enrollment && onPlace && (
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
+                    <Button size="sm" variant="outline" onClick={() => onPlace("promote")}>
+                        <ArrowUpRight className="mr-1.5 h-3.5 w-3.5" /> Promote
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => onPlace("retain")}>
+                        <Repeat className="mr-1.5 h-3.5 w-3.5" /> Retain
+                    </Button>
+                </div>
             )}
         </div>
     );

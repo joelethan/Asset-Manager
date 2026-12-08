@@ -1,4 +1,5 @@
 import { useCurrentRole } from "@/context/TenantContext";
+import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/common/ImageUpload";
 import { useProfile } from "@/context/ProfileContext";
@@ -1095,7 +1096,7 @@ export default function Students() {
                   <table className="w-full text-left table-auto border-collapse">
                     <thead>
                       <tr className="bg-gray-100">
-                        <th className="px-3 py-2 text-sm font-medium">Name</th>
+                        <th className="px-3 py-2 text-sm font-medium">Student Name</th>
                         <th className="px-3 py-2 text-sm font-medium">Student No</th>
                         <th className="px-3 py-2 text-sm font-medium">Reg No</th>
                         <th className="px-3 py-2 text-sm font-medium">Status</th>
@@ -1105,7 +1106,12 @@ export default function Students() {
                     <tbody>
                       {[...Array(6)].map((_, i) => (
                         <tr key={i} className="border-t">
-                          <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-32" /></td>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center gap-3">
+                              <div className="h-8 w-8 shrink-0 rounded-full bg-gray-200" />
+                              <div className="h-4 bg-gray-200 rounded w-32" />
+                            </div>
+                          </td>
                           <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-24" /></td>
                           <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-16" /></td>
                           <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-20" /></td>
@@ -1121,7 +1127,7 @@ export default function Students() {
                   <table className="w-full text-left table-auto border-collapse">
                     <thead>
                       <tr className="bg-gray-100">
-                        <th className="px-3 py-2 text-sm font-medium">Name</th>
+                        <th className="px-3 py-2 text-sm font-medium">Student Name</th>
                         <th className="px-3 py-2 text-sm font-medium">Student No</th>
                         <th className="px-3 py-2 text-sm font-medium">Reg No</th>
                         <th className="px-3 py-2 text-sm font-medium">Status</th>
@@ -1131,7 +1137,21 @@ export default function Students() {
                     <tbody>
                       {enrolledStudents.map((enrollment) => (
                         <tr key={enrollment.enrollmentId} className="border-t">
-                          <td className="px-3 py-2 font-medium">{enrollment.student?.firstName} {enrollment.student?.lastName}</td>
+                          <td className="px-3 py-2 font-medium">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100">
+                                {enrollment.student?.avatarUrl ? (
+                                  <OptimizedImage src={enrollment.student.avatarUrl} width={32} faces alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                  <span className="text-xs font-bold text-slate-400">
+                                    {enrollment.student?.firstName?.charAt(0)}
+                                    {enrollment.student?.lastName?.charAt(0)}
+                                  </span>
+                                )}
+                              </div>
+                              <span>{enrollment.student?.firstName} {enrollment.student?.lastName}</span>
+                            </div>
+                          </td>
                           <td className="px-3 py-2">{enrollment.student?.studentNo || "-"}</td>
                           <td className="px-3 py-2">{enrollment.student?.regNo || "-"}</td>
                           <td className="px-3 py-2">

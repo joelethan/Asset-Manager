@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { requestStudentEdit } from "@/lib/student-edit-request";
 import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -250,7 +251,17 @@ export default function StudentsTable({
                       <Eye className="h-4 w-4" />
                     </Button>
                     {canEdit && (
-                      <Button size="sm" variant="ghost" className="hover:bg-slate-100 text-blue-600 hover:text-blue-700" aria-label="Edit student">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="hover:bg-slate-100 text-blue-600 hover:text-blue-700"
+                        aria-label="Edit student"
+                        onClick={() => {
+                          // Opens the student's details with the edit form ready
+                          requestStudentEdit(s.student_no || "");
+                          handleViewStudent(s.student_no || "");
+                        }}
+                      >
                         <Edit2 className="h-4 w-4" />
                       </Button>
                     )}
