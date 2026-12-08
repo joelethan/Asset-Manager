@@ -1,18 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { enrollmentsApi } from "@/lib/api";
-
-// List enrollments grouped by classroom for a given year and school
-export function useEnrollments(yearId?: string, schoolId?: string) {
-  return useQuery({
-    queryKey: ["enrollments", yearId, schoolId],
-    queryFn: async () => {
-      const res = await enrollmentsApi.list(yearId!, schoolId!);
-      if (!res.ok) throw new Error("Failed to fetch enrollments");
-      return res.json();
-    },
-    enabled: !!yearId && !!schoolId,
-  });
-}
 
 export function useEnrollStudent() {
   const queryClient = useQueryClient();

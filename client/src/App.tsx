@@ -32,8 +32,12 @@ import Receipt from "./pages/Billing/Receipt";
 import Guardians from "./pages/Guardians";
 import DeletedAccounts from "./pages/DeletedAccounts";
 import PlatformSubscriptions from "./pages/PlatformSubscriptions";
+import PlatformActivity from "./pages/PlatformActivity";
 import PlanUsage from "./pages/PlanUsage";
 import SchoolProfile from "./pages/SchoolProfile";
+import Promotions from "./pages/Promotions";
+import MyActivity from "./pages/MyActivity";
+import AuditTrailPage from "./pages/AuditTrailPage";
 import ResultsManagement from "./pages/ResultsManagement";
 import SystemUsers from "./pages/SystemUsers";
 
@@ -114,8 +118,12 @@ function AppRouter() {
             <Route path="/system-users" component={SystemUsers} />
             <Route path="/deleted-accounts" component={DeletedAccounts} />
             <Route path="/platform/subscriptions" component={PlatformSubscriptions} />
+            <Route path="/platform/activity" component={PlatformActivity} />
             <Route path="/plan" component={PlanUsage} />
             <Route path="/school-profile" component={SchoolProfile} />
+            <Route path="/promotions" component={Promotions} />
+            <Route path="/my-activity" component={MyActivity} />
+            <Route path="/audit-trail" component={AuditTrailPage} />
             {SHOW_BILLING && <Route path="/billing" component={BillingOverview} />}
             {SHOW_BILLING && <Route path="/billing/setup" component={FeeSetup} />}
             {SHOW_BILLING && <Route path="/billing/invoices" component={Invoices} />}

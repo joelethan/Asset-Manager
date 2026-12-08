@@ -13,6 +13,19 @@ export function useStudents(schoolId?: string) {
   });
 }
 
+/** Every student with their current class and standing (Student Directory) */
+export function useStudentDirectory(schoolId?: string) {
+  return useQuery({
+    queryKey: ["student-directory", schoolId],
+    queryFn: async () => {
+      const res = await studentsApi.directory(schoolId!);
+      if (!res.ok) throw new Error("Failed to fetch students");
+      return res.json();
+    },
+    enabled: !!schoolId,
+  });
+}
+
 export function useCreateStudent() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -26,6 +39,7 @@ export function useCreateStudent() {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["students", variables.schoolId] });
+      queryClient.invalidateQueries({ queryKey: ["student-directory", variables.schoolId] });
     },
   });
 }

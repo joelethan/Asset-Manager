@@ -1,4 +1,7 @@
 import { useCurrentRole } from "@/context/TenantContext";
+import { errorMessage } from "@/lib/chat-stream";
+import { OptimizedImage } from "@/components/common/OptimizedImage";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUpload } from "@/components/common/ImageUpload";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
@@ -15,9 +18,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
-import { useCreateStudent, useStudents } from "@/hooks/use-students";
+import { useCreateStudent, useStudentDirectory } from "@/hooks/use-students";
 import { useToast } from "@/hooks/use-toast";
-import { academicYearsApi, assessmentsApi, classroomDefinitionsApi, enrollmentsApi, studentsApi, subjectsApi, termTemplatesApi } from "@/lib/api";
+import { academicYearsApi, assessmentsApi, classroomDefinitionsApi, enrollmentsApi, type EnrolledClass, type Standing, studentsApi, subjectsApi, termTemplatesApi } from "@/lib/api";
 import { AlertCircle, ArrowRight, CheckCircle2, DownloadCloud, Loader2, Plus, Trash2, UploadCloud, Users } from "lucide-react";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -134,7 +137,9 @@ export default function Students() {
   const lastNameValue = watch("lastName");
 
   // Student states and queries
-  const { data: studentsData, refetch: refetchStudents } = useStudents(schoolId);
+  const { data: studentsData, refetch: refetchStudents, isLoading: loadingStudents } = useStudentDirectory(schoolId);
+  /** Directory filter: everyone, or one standing */
+  const [standingFilter, setStandingFilter] = useState<"ALL" | Standing>("ALL");
   const createStudent = useCreateStudent();
 
   // Bulk enrollment states
@@ -154,6 +159,7 @@ export default function Students() {
   const [viewYears, setViewYears] = useState<any[]>([]);
   const [viewDefinitions, setViewDefinitions] = useState<any[]>([]);
   const [enrolledStudents, setEnrolledStudents] = useState<any[]>([]);
+  const [loadedView, setLoadedView] = useState<{ year: string; definition: string } | null>(null);
   const [loadingViewYears, setLoadingViewYears] = useState(false);
   const [loadingViewDefinitions, setLoadingViewDefinitions] = useState(false);
 
@@ -212,6 +218,25 @@ export default function Students() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   const students = Array.isArray(studentsData) ? studentsData : studentsData?.data ?? [];
+  const standingCount = (st: Standing) => students.filter((x: any) => x.placement?.standing === st).length;
+  const shownStudents = standingFilter === "ALL" ? students : students.filter((x: any) => x.placement?.standing === standingFilter);
+
+  // Enrolments on screen match the current selection (changing year or class hides the old list)
+  const isViewLoaded = !!loadedView && loadedView.year === viewYear && loadedView.definition === viewDefinition;
+
+  // The year picked decides the question: the current year = "who is in this class now";
+  // a past year = "who was in this class that year" (with what happened to each)
+  const viewYearObj: any = structure?.years?.find((y: any) => String(y.id) === viewYear);
+  const isCurrentYear = (() => {
+    if (!viewYearObj) return false;
+    const now = Date.now();
+    return viewYearObj.status === "active" || (+new Date(viewYearObj.start_date) <= now && now <= +new Date(viewYearObj.end_date));
+  })();
+  const [showLeavers, setShowLeavers] = useState(false);
+  const leavers = enrolledStudents.filter((e: any) => e.outcome && e.outcome.status !== "active");
+  const visibleEnrolled = isCurrentYear && !showLeavers ? enrolledStudents.filter((e: any) => !e.outcome || e.outcome.status === "active") : enrolledStudents;
+  const viewClassName = structure?.definitionsOptions?.find((d: any) => String(d.id) === viewDefinition)?.name ?? "this class";
+  const viewYearName = structure?.years?.find((y: any) => String(y.id) === viewYear)?.name ?? "this year";
 
   // Upload state
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -343,26 +368,16 @@ export default function Students() {
     setViewDefinition(definitionId);
     setLoadingEnrolled(true);
     try {
-      const res = await enrollmentsApi.list(viewYear, schoolId);
-      const data = await res.json();
-
-      // data structure: { academicYear, classrooms: [...], totalStudents }
-      const responseData = Array.isArray(data) ? { classrooms: data } : data;
-      const classrooms = responseData?.classrooms || [];
-
-      // Find the classroom that matches the selected definition
-      const selectedClassroom = classrooms.find(
-        (classroom: any) => String(classroom.classroomDefinition?.id) === definitionId
-      );
-
-      if (selectedClassroom) {
-        setEnrolledStudents(selectedClassroom.students || []);
-      } else {
-        setEnrolledStudents([]);
-      }
+      const res = await enrollmentsApi.list(viewYear, schoolId, definitionId);
+      if (!res.ok) throw new Error(await errorMessage(res, "Failed to load enrolled students"));
+      // { academicYear, classroomDefinition, studentCount, students: [...] }
+      const data: EnrolledClass = await res.json();
+      setEnrolledStudents(data.students ?? []);
+      setLoadedView({ year: viewYear, definition: definitionId });
     } catch (error: any) {
-      toast({ title: "Error", description: "Failed to load enrolled students", variant: "destructive" });
+      toast({ title: "Couldn't load the class", description: error?.message || "Failed to load enrolled students", variant: "destructive" });
       setEnrolledStudents([]);
+      setLoadedView(null);
     } finally {
       setLoadingEnrolled(false);
     }
@@ -631,7 +646,9 @@ export default function Students() {
               </CardContent>
             </Card>
           )}
-          {students.length === 0 ? (
+          {loadingStudents || (!studentsData && !!schoolId) ? (
+            <StudentsTableSkeleton />
+          ) : students.length === 0 ? (
             <Card className="border-slate-200">
               <CardContent className="pt-6">
                 <div className="flex flex-col items-center justify-center min-h-[300px] text-center">
@@ -642,13 +659,37 @@ export default function Students() {
               </CardContent>
             </Card>
           ) : (
+            <>
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter students">
+              {([
+                ["ALL", "All", students.length],
+                ["IN_CLASS", "In a class", standingCount("IN_CLASS")],
+                ["NOT_ENROLLED", "Not enrolled yet", standingCount("NOT_ENROLLED")],
+                ["COMPLETED", "Completed", standingCount("COMPLETED")],
+                ["LEFT", "Left", standingCount("LEFT")],
+              ] as const).map(([key, label, n]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={standingFilter === key}
+                  onClick={() => setStandingFilter(key)}
+                  className={`rounded-full border px-3 py-1 text-sm transition ${
+                    standingFilter === key ? "border-primary bg-primary text-primary-foreground" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                  }`}
+                >
+                  {label} <span className={standingFilter === key ? "opacity-80" : "text-slate-400"}>{n}</span>
+                </button>
+              ))}
+            </div>
             <StudentsTable
-              students={students}
+              students={shownStudents}
               onRefresh={refetchStudents}
               onSelectionChange={(students) => setSelectedStudents(students as any)}
               selectedIds={selectedStudents.map((s: Student) => s.id)}
               canEdit={canManage}
             />
+            </>
           )}
         </TabsContent>
 
@@ -1084,7 +1125,7 @@ export default function Students() {
                   <table className="w-full text-left table-auto border-collapse">
                     <thead>
                       <tr className="bg-gray-100">
-                        <th className="px-3 py-2 text-sm font-medium">Name</th>
+                        <th className="px-3 py-2 text-sm font-medium">Student Name</th>
                         <th className="px-3 py-2 text-sm font-medium">Student No</th>
                         <th className="px-3 py-2 text-sm font-medium">Reg No</th>
                         <th className="px-3 py-2 text-sm font-medium">Status</th>
@@ -1094,7 +1135,12 @@ export default function Students() {
                     <tbody>
                       {[...Array(6)].map((_, i) => (
                         <tr key={i} className="border-t">
-                          <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-32" /></td>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center gap-3">
+                              <div className="h-8 w-8 shrink-0 rounded-full bg-gray-200" />
+                              <div className="h-4 bg-gray-200 rounded w-32" />
+                            </div>
+                          </td>
                           <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-24" /></td>
                           <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-16" /></td>
                           <td className="px-3 py-2"><div className="h-4 bg-gray-200 rounded w-20" /></td>
@@ -1105,28 +1151,60 @@ export default function Students() {
                   </table>
                 </div>
               )}
-              {!loadingEnrolled && enrolledStudents.length > 0 && (
-                <div className="mt-6 overflow-x-auto">
+              {!loadingEnrolled && isViewLoaded && enrolledStudents.length > 0 && (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-slate-900">
+                      {isCurrentYear ? `In ${viewClassName} now` : `In ${viewClassName} during ${viewYearName}`}
+                    </h3>
+                    <p className="text-sm text-slate-500">
+                      {isCurrentYear
+                        ? `${enrolledStudents.length - leavers.length} in the class${leavers.length ? ` · ${leavers.length} left this year` : ""}`
+                        : `${enrolledStudents.length} attended · shows where each student went next`}
+                    </p>
+                  </div>
+                  {isCurrentYear && leavers.length > 0 && (
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                      <input type="checkbox" className="h-4 w-4 rounded" checked={showLeavers} onChange={(e) => setShowLeavers(e.target.checked)} />
+                      Show students who've left
+                    </label>
+                  )}
+                </div>
+              )}
+              {!loadingEnrolled && isViewLoaded && visibleEnrolled.length > 0 && (
+                <div className="mt-3 overflow-x-auto">
                   <table className="w-full text-left table-auto border-collapse">
                     <thead>
                       <tr className="bg-gray-100">
-                        <th className="px-3 py-2 text-sm font-medium">Name</th>
+                        <th className="px-3 py-2 text-sm font-medium">Student Name</th>
                         <th className="px-3 py-2 text-sm font-medium">Student No</th>
                         <th className="px-3 py-2 text-sm font-medium">Reg No</th>
-                        <th className="px-3 py-2 text-sm font-medium">Status</th>
+                        <th className="px-3 py-2 text-sm font-medium">{isCurrentYear ? "Status" : "Outcome"}</th>
                         <th className="px-3 py-2 text-sm font-medium">Enrolled Date</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {enrolledStudents.map((enrollment) => (
+                      {visibleEnrolled.map((enrollment: any) => (
                         <tr key={enrollment.enrollmentId} className="border-t">
-                          <td className="px-3 py-2 font-medium">{enrollment.student?.firstName} {enrollment.student?.lastName}</td>
+                          <td className="px-3 py-2 font-medium">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100">
+                                {enrollment.student?.avatarUrl ? (
+                                  <OptimizedImage src={enrollment.student.avatarUrl} width={32} faces alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                  <span className="text-xs font-bold text-slate-400">
+                                    {enrollment.student?.firstName?.charAt(0)}
+                                    {enrollment.student?.lastName?.charAt(0)}
+                                  </span>
+                                )}
+                              </div>
+                              <span>{enrollment.student?.firstName} {enrollment.student?.lastName}</span>
+                            </div>
+                          </td>
                           <td className="px-3 py-2">{enrollment.student?.studentNo || "-"}</td>
                           <td className="px-3 py-2">{enrollment.student?.regNo || "-"}</td>
                           <td className="px-3 py-2">
-                            <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                              {enrollment.student?.status ? enrollment.student.status.charAt(0).toUpperCase() + enrollment.student.status.slice(1) : "Active"}
-                            </span>
+                            <OutcomeBadge outcome={enrollment.outcome} />
                           </td>
                           <td className="px-3 py-2">{enrollment.startDate ? new Date(enrollment.startDate).toLocaleDateString() : "-"}</td>
                         </tr>
@@ -1135,11 +1213,23 @@ export default function Students() {
                   </table>
                 </div>
               )}
-              {!loadingEnrolled && enrolledStudents.length === 0 && viewDefinition && (
-                <div className="mt-6 text-gray-500 text-center">
-                  <div className="mb-2 font-semibold">No students enrolled in this classroom definition.</div>
-                  <div className="text-sm">Try changing the filters or check if students have been enrolled for this classroom.</div>
-                </div>
+              {!loadingEnrolled && isViewLoaded && enrolledStudents.length === 0 && (
+                <EmptyState
+                  icon={<Users className="h-8 w-8 text-slate-300" />}
+                  title={`No students enrolled in ${viewClassName} for ${viewYearName}`}
+                  text={
+                    canManage
+                      ? "To enroll students, open the Student Directory tab, select them and use Bulk Enroll."
+                      : "A School Admin can enroll students into this class."
+                  }
+                />
+              )}
+              {!loadingEnrolled && !isViewLoaded && (
+                <EmptyState
+                  icon={<Users className="h-8 w-8 text-slate-300" />}
+                  title="See who's in a class"
+                  text="Choose an academic year and a classroom, then select Load Enrolled Students."
+                />
               )}
             </CardContent>
           </Card>
@@ -1374,4 +1464,75 @@ export default function Students() {
       </Tabs>
     </AppLayout>
   );
+}
+
+/** A friendly message where a list would be. */
+function EmptyState({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <div className="mt-6 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 px-6 py-12 text-center">
+      <div className="mb-3">{icon}</div>
+      <h3 className="font-semibold text-slate-900">{title}</h3>
+      <p className="mt-1 max-w-sm text-sm text-slate-500">{text}</p>
+    </div>
+  );
+}
+
+/** Placeholder rows shaped like the Student Directory table while students load. */
+function StudentsTableSkeleton() {
+  return (
+    <Card className="border-slate-200" aria-busy="true" aria-label="Loading students">
+      <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-9 w-full sm:w-72" />
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto">
+          <table className="w-full table-auto border-collapse text-left">
+            <thead>
+              <tr className="bg-gray-100">
+                {["", "Student No", "Reg No", "Student Name", "Gender", "Class", "Birth Date", "Joined", ""].map((h, i) => (
+                  <th key={i} className="px-3 py-2 text-sm font-medium text-slate-500">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: 8 }).map((_, i) => (
+                <tr key={i} className="border-t">
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-4" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-16" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-16" /></td>
+                  <td className="px-3 py-3">
+                    <div className="flex items-center gap-3">
+                      <Skeleton className="h-8 w-8 rounded-full" />
+                      <Skeleton className="h-4 w-32" />
+                    </div>
+                  </td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-12" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-5 w-16 rounded-full" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-20" /></td>
+                  <td className="px-3 py-3"><Skeleton className="h-4 w-20" /></td>
+                  <td className="px-3 py-3"><Skeleton className="ml-auto h-8 w-16" /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Where a student stands in the class: still in it, or what happened at the end of the year. */
+function OutcomeBadge({ outcome }: { outcome?: { status: string; toClass: string | null; toYear: string | null } }) {
+  const base = "px-2 py-1 rounded-full text-xs font-medium";
+  switch (outcome?.status) {
+    case "promoted":
+      return <span className={`${base} bg-emerald-50 text-emerald-700`}>Promoted{outcome.toClass ? ` to ${outcome.toClass}` : ""}{outcome.toYear ? ` (${outcome.toYear})` : ""}</span>;
+    case "retained":
+      return <span className={`${base} bg-amber-50 text-amber-800`}>Repeats{outcome.toYear ? ` in ${outcome.toYear}` : ""}</span>;
+    case "completed":
+      return <span className={`${base} bg-indigo-50 text-indigo-700`}>Completed</span>;
+    default:
+      return <span className={`${base} bg-green-100 text-green-700`}>In class</span>;
+  }
 }

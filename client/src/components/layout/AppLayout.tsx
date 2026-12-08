@@ -61,6 +61,10 @@ import {
   Gauge,
   ArrowLeft,
   School,
+  TrendingUp,
+  Activity,
+  ScrollText,
+  History,
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
@@ -86,6 +90,7 @@ const allNavigation = [
   { name: "Subjects", href: "/subjects", icon: BookOpen },
   // { name: "Assessments", href: "/assessments", icon: CheckSquare },
   { name: "Results", href: "/results", icon: BarChart3 },
+  { name: "Promotions", href: "/promotions", icon: TrendingUp },
   { name: "Fees Overview", href: "/billing", icon: PieChart },
   { name: "Invoices", href: "/billing/invoices", icon: Receipt },
   { name: "Payments", href: "/billing/payments", icon: Banknote },
@@ -94,7 +99,10 @@ const allNavigation = [
   { name: "System Users", href: "/system-users", icon: Users },
   { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
   { name: "Subscriptions", href: "/platform/subscriptions", icon: CreditCard },
+  { name: "User activity", href: "/platform/activity", icon: Activity },
   { name: "School profile", href: "/school-profile", icon: School },
+  { name: "Audit trail", href: "/audit-trail", icon: ScrollText },
+  { name: "My activity", href: "/my-activity", icon: History },
   { name: "Plan & usage", href: "/plan", icon: Gauge },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },

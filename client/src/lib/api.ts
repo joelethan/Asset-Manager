@@ -172,8 +172,11 @@ export const classroomDefinitionsApi = {
 
 // Enrollments endpoints
 export const enrollmentsApi = {
-  list: (yearId: string, schoolId: string) =>
-    apiClient.get(`/students/enrolled/by-classroom?schoolId=${schoolId}&academicYearId=${yearId}`),
+  /** Everyone in one class that year (see EnrolledClass), each with their outcome */
+  list: (yearId: string, schoolId: string, classroomDefinitionId: string) =>
+    apiClient.get(
+      `/students/enrolled/by-classroom?schoolId=${schoolId}&academicYearId=${yearId}&classroomDefinitionId=${encodeURIComponent(classroomDefinitionId)}`,
+    ),
   delete: (enrollmentId: string) =>
     apiClient.delete(`/enrollments/${enrollmentId}`),
   create: (definitionId: string, schoolId: string, data: unknown) =>
@@ -193,6 +196,24 @@ export const studentsApi = {
   importStudents: (schoolId: string, formData: FormData) =>
     // Use postForm so multipart/form-data is sent correctly
     apiClient.postForm(`/students/import/validate?schoolId=${schoolId}`, formData),
+  /** Every student with where they stand now (in a class / not enrolled / completed / left) */
+  directory: (schoolId: string) => apiClient.get(`/students/directory?schoolId=${schoolId}`),
+  /** The student left the school; ends their class placement (history kept) */
+  markAsLeft: (schoolId: string, studentId: string, data: { date: string; reason: LeaveReason; note?: string }) =>
+    apiClient.post(`/students/${studentId}/leave?schoolId=${schoolId}`, data),
+  /** Class moves (promote / repeat / complete), newest first, with who made them */
+  placementHistory: (studentId: string) => apiClient.get(`/students/${studentId}/placement-history`),
+  /** Personal and contact details; blanks clear optional fields, dateOfBirth is DD-MM-YYYY */
+  update: (studentId: string, data: Record<string, string | null>) => apiClient.patch(`/students/${studentId}`, data),
+  updateIdentifiers: (studentId: string, data: { studentNo?: string; regNo?: string }) =>
+    apiClient.patch(`/students/${studentId}/identifiers`, data),
+  /** Move to the next class in a later year (promote) or repeat the same class (retain) */
+  place: (
+    action: "promote" | "retain",
+    schoolId: string,
+    studentId: string,
+    data: { fromEnrollmentId: string; toYearId: string; toDefinitionId: string; actionDate: string; narration?: string },
+  ) => apiClient.post(`/students/${studentId}/${action}?schoolId=${schoolId}`, data),
   /** avatarUrl: a photo uploaded through Atom, or "" to remove it */
   updatePhoto: (studentId: string, avatarUrl: string) => apiClient.patch(`/students/${studentId}`, { avatarUrl }),
   studentDetails: (schoolId: string, studentNoOrRegNo: string) =>
@@ -252,6 +273,8 @@ export const guardiansApi = {
   getGuardians: (schoolId: string) => apiClient.get(`/guardians?schoolId=${schoolId}`),
   delete: (guardianId: string) => apiClient.delete(`/guardians/${guardianId}`),
   update: (guardianId: string, data: unknown) => apiClient.patch(`/guardians/${guardianId}`, data),
+  removeFromStudent: (studentId: string, guardianId: string) =>
+    apiClient.delete(`/guardians/${studentId}/guardians/${guardianId}`),
   setPrimary: (studentId: string, guardianId: string) =>
     apiClient.patch(`/guardians/${studentId}/guardians/${guardianId}/set-primary`),
   sendMessageToStudentGuardians: (studentId: string, data: unknown) =>
@@ -490,4 +513,207 @@ export const subscriptionApi = {
     apiClient.get(`/platform/subscriptions/${schoolId}/plan-change-quote?planId=${encodeURIComponent(planId)}`),
   changePlan: (schoolId: string, data: { planId: string; method?: string; reference?: string; amount?: string; note: string }) =>
     apiClient.post(`/platform/subscriptions/${schoolId}/change-plan`, data),
+};
+
+// Year-end class promotion (School Admins)
+export interface PromotionDecision {
+  studentId: string;
+  action: "PROMOTE" | "RETAIN" | "COMPLETE";
+}
+export interface PromotionPreview {
+  fromYear: { id: string; name: string; start_date: string; end_date: string };
+  fromClass: { id: string; name: string; level: string | null };
+  /** PROMOTE: moves to nextClass. COMPLETE: last class of its level (e.g. Senior 4, Senior 6). */
+  outcome: "PROMOTE" | "COMPLETE";
+  nextClass: { id: string; name: string } | null;
+  targetYears: { id: string; name: string; start_date: string; end_date: string }[];
+  students: {
+    studentId: string;
+    enrollmentId: string;
+    studentNo: string;
+    regNo: string | null;
+    firstName: string;
+    lastName: string;
+    avatarUrl: string | null;
+    /** Average mark (%) for the year across all assessments; null when no marks yet */
+    average: number | null;
+    marksCount: number;
+    /** Already placed in a later year (e.g. promoted individually) */
+    placedIn: { yearId: string; className: string }[];
+  }[];
+}
+export interface PromotionResult {
+  studentId: string;
+  name: string;
+  action: PromotionDecision["action"];
+  ok: boolean;
+  message: string;
+  /** For undo */
+  fromEnrollmentId?: string;
+  toEnrollmentId?: string;
+}
+export const promotionsApi = {
+  /** Year-end progress for every class */
+  overview: (fromYearId: string) => apiClient.get(`/promotions/overview?fromYearId=${fromYearId}`),
+  preview: (fromYearId: string, fromDefinitionId: string) =>
+    apiClient.get(`/promotions/preview?fromYearId=${fromYearId}&fromDefinitionId=${fromDefinitionId}`),
+  apply: (data: { fromYearId: string; fromDefinitionId: string; toYearId?: string; actionDate: string; decisions: PromotionDecision[] }) =>
+    apiClient.post(`/promotions/apply`, data),
+  /** Reverse moves from an apply (within 24 hours, if nothing changed since) */
+  undo: (moves: { fromEnrollmentId: string; toEnrollmentId?: string }[]) => apiClient.post(`/promotions/undo`, { moves }),
+};
+
+export interface PromotionOverview {
+  year: { id: string; name: string };
+  classes: {
+    id: string;
+    name: string;
+    level: string | null;
+    outcome: "PROMOTE" | "COMPLETE";
+    nextClass: string | null;
+    remaining: number;
+    promoted: number;
+    retained: number;
+    completed: number;
+  }[];
+}
+export interface PlacementHistoryEntry {
+  id: string;
+  action: "PROMOTE" | "RETAIN" | "COMPLETE" | "LEAVE";
+  fromClass: string;
+  fromYear: string;
+  toClass: string | null;
+  toYear: string | null;
+  effectiveDate: string;
+  note: string | null;
+  by: string | null;
+  at: string;
+  undoneAt: string | null;
+  undoneBy: string | null;
+}
+
+/** One class for one year, from enrollmentsApi.list */
+export interface EnrolledClass {
+  academicYear: { id: string; name: string; startDate: string; endDate: string };
+  classroomDefinition: { id: string; name: string; level: string | null; isArchived: boolean };
+  studentCount: number;
+  students: {
+    enrollmentId: string;
+    startDate: string;
+    /** active = in the class; promoted / retained / completed = left at the end of the year */
+    outcome: { status: string; endDate: string | null; toClass: string | null; toYear: string | null };
+    student: {
+      id: string;
+      studentNo: string | null;
+      regNo: string | null;
+      firstName: string;
+      lastName: string;
+      email: string | null;
+      phone: string | null;
+      gender: string | null;
+      dateOfBirth: string | null;
+      status: string | null;
+      avatarUrl: string | null;
+    };
+  }[];
+}
+
+export type Standing = "IN_CLASS" | "NOT_ENROLLED" | "COMPLETED" | "LEFT";
+export interface StudentPlacement {
+  standing: Standing;
+  className: string | null;
+  yearName: string | null;
+  /** When they left or completed */
+  since: string | null;
+}
+export type LeaveReason = "TRANSFERRED" | "DROPPED_OUT" | "EXPELLED" | "OTHER";
+export const LEAVE_REASON_LABELS: Record<LeaveReason, string> = {
+  TRANSFERRED: "Transferred to another school",
+  DROPPED_OUT: "Dropped out",
+  EXPELLED: "Expelled",
+  OTHER: "Other",
+};
+
+// Support view: sign-ins and time on Atom (super admins)
+export interface ActivityUser {
+  id: string;
+  name: string;
+  email: string;
+  accountRole: string;
+  isActive: boolean;
+  schools: { id: string; name: string; role: string }[];
+  lastSeen: string | null;
+  onNow: boolean;
+  sessions30d: number;
+  activeSeconds30d: number;
+}
+export type SessionStatus = "ON_NOW" | "IDLE" | "SIGNED_OUT" | "PASSWORD_CHANGED" | "REVOKED" | "ENDED" | "TIMED_OUT";
+export interface ActivitySessions {
+  user: { id: string; name: string; email: string };
+  sessions: {
+    id: string;
+    signedInAt: string;
+    lastActiveAt: string | null;
+    activeSeconds: number;
+    device: string;
+    location: string | null;
+    ipAddress: string | null;
+    school: string | null;
+    status: SessionStatus;
+    endedAt: string | null;
+  }[];
+}
+export const activityApi = {
+  users: () => apiClient.get("/platform/activity/users"),
+  sessions: (userId: string) => apiClient.get(`/platform/activity/users/${userId}/sessions`),
+};
+
+// Audit trail
+export type AuditScope = "mine" | "school" | "all";
+export type AuditAction = "CREATE" | "UPDATE" | "DELETE" | "VIEW" | "EXPORT" | "ACTION";
+export interface AuditChange {
+  model: string;
+  id: string | null;
+  op: "CREATE" | "UPDATE" | "DELETE";
+  label: string | null;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+  count?: number;
+}
+export interface AuditEntry {
+  id: string;
+  at: string;
+  action: AuditAction;
+  description: string;
+  entityType: string | null;
+  entityId: string | null;
+  school: string | null;
+  schoolId: string | null;
+  actorRole: string | null;
+  changes: AuditChange[] | null;
+  actorId: string | null;
+  /** "Atom support" for support staff, when the viewer is a school */
+  actorName: string;
+  isSupport: boolean;
+  /** Only shown to Atom support */
+  ipAddress: string | null;
+}
+export interface AuditFilters {
+  scope: AuditScope;
+  schoolId?: string;
+  actorId?: string;
+  action?: AuditAction;
+  from?: string;
+  to?: string;
+  q?: string;
+  cursor?: string;
+}
+export const auditApi = {
+  list: (f: AuditFilters) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(f)) if (v) q.set(k, String(v));
+    return apiClient.get(`/audit?${q}`);
+  },
+  people: (scope: AuditScope, schoolId?: string) =>
+    apiClient.get(`/audit/people?scope=${scope}${schoolId ? `&schoolId=${encodeURIComponent(schoolId)}` : ""}`),
 };

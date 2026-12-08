@@ -530,7 +530,7 @@ function AcademicYearsSection({
                 <Skeleton className="h-20 w-full" />
               </div>
             ) : years && years.length > 0 ? (
-              <div className="space-y-3">
+              <div className="max-h-[32rem] space-y-3 overflow-y-auto overscroll-contain pr-1">
                 {[...years].sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime()).map((year: any) => (
                   <AcademicYearCard
                       key={year.id}
