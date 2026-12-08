@@ -218,6 +218,18 @@ export default function Students() {
 
   // Enrolments on screen match the current selection (changing year or class hides the old list)
   const isViewLoaded = !!loadedView && loadedView.year === viewYear && loadedView.definition === viewDefinition;
+
+  // The year picked decides the question: the current year = "who is in this class now";
+  // a past year = "who was in this class that year" (with what happened to each)
+  const viewYearObj: any = structure?.years?.find((y: any) => String(y.id) === viewYear);
+  const isCurrentYear = (() => {
+    if (!viewYearObj) return false;
+    const now = Date.now();
+    return viewYearObj.status === "active" || (+new Date(viewYearObj.start_date) <= now && now <= +new Date(viewYearObj.end_date));
+  })();
+  const [showLeavers, setShowLeavers] = useState(false);
+  const leavers = enrolledStudents.filter((e: any) => e.outcome && e.outcome.status !== "active");
+  const visibleEnrolled = isCurrentYear && !showLeavers ? enrolledStudents.filter((e: any) => !e.outcome || e.outcome.status === "active") : enrolledStudents;
   const viewClassName = structure?.definitionsOptions?.find((d: any) => String(d.id) === viewDefinition)?.name ?? "this class";
   const viewYearName = structure?.years?.find((y: any) => String(y.id) === viewYear)?.name ?? "this year";
 
@@ -1123,19 +1135,39 @@ export default function Students() {
                 </div>
               )}
               {!loadingEnrolled && isViewLoaded && enrolledStudents.length > 0 && (
-                <div className="mt-6 overflow-x-auto">
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-slate-900">
+                      {isCurrentYear ? `In ${viewClassName} now` : `In ${viewClassName} during ${viewYearName}`}
+                    </h3>
+                    <p className="text-sm text-slate-500">
+                      {isCurrentYear
+                        ? `${enrolledStudents.length - leavers.length} in the class${leavers.length ? ` · ${leavers.length} left this year` : ""}`
+                        : `${enrolledStudents.length} attended · shows where each student went next`}
+                    </p>
+                  </div>
+                  {isCurrentYear && leavers.length > 0 && (
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                      <input type="checkbox" className="h-4 w-4 rounded" checked={showLeavers} onChange={(e) => setShowLeavers(e.target.checked)} />
+                      Show students who've left
+                    </label>
+                  )}
+                </div>
+              )}
+              {!loadingEnrolled && isViewLoaded && visibleEnrolled.length > 0 && (
+                <div className="mt-3 overflow-x-auto">
                   <table className="w-full text-left table-auto border-collapse">
                     <thead>
                       <tr className="bg-gray-100">
                         <th className="px-3 py-2 text-sm font-medium">Student Name</th>
                         <th className="px-3 py-2 text-sm font-medium">Student No</th>
                         <th className="px-3 py-2 text-sm font-medium">Reg No</th>
-                        <th className="px-3 py-2 text-sm font-medium">Status</th>
+                        <th className="px-3 py-2 text-sm font-medium">{isCurrentYear ? "Status" : "Outcome"}</th>
                         <th className="px-3 py-2 text-sm font-medium">Enrolled Date</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {enrolledStudents.map((enrollment) => (
+                      {visibleEnrolled.map((enrollment: any) => (
                         <tr key={enrollment.enrollmentId} className="border-t">
                           <td className="px-3 py-2 font-medium">
                             <div className="flex items-center gap-3">
@@ -1155,9 +1187,7 @@ export default function Students() {
                           <td className="px-3 py-2">{enrollment.student?.studentNo || "-"}</td>
                           <td className="px-3 py-2">{enrollment.student?.regNo || "-"}</td>
                           <td className="px-3 py-2">
-                            <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                              {enrollment.student?.status ? enrollment.student.status.charAt(0).toUpperCase() + enrollment.student.status.slice(1) : "Active"}
-                            </span>
+                            <OutcomeBadge outcome={enrollment.outcome} />
                           </td>
                           <td className="px-3 py-2">{enrollment.startDate ? new Date(enrollment.startDate).toLocaleDateString() : "-"}</td>
                         </tr>
@@ -1473,4 +1503,19 @@ function StudentsTableSkeleton() {
       </CardContent>
     </Card>
   );
+}
+
+/** Where a student stands in the class: still in it, or what happened at the end of the year. */
+function OutcomeBadge({ outcome }: { outcome?: { status: string; toClass: string | null; toYear: string | null } }) {
+  const base = "px-2 py-1 rounded-full text-xs font-medium";
+  switch (outcome?.status) {
+    case "promoted":
+      return <span className={`${base} bg-emerald-50 text-emerald-700`}>Promoted{outcome.toClass ? ` to ${outcome.toClass}` : ""}{outcome.toYear ? ` (${outcome.toYear})` : ""}</span>;
+    case "retained":
+      return <span className={`${base} bg-amber-50 text-amber-800`}>Repeats{outcome.toYear ? ` in ${outcome.toYear}` : ""}</span>;
+    case "completed":
+      return <span className={`${base} bg-indigo-50 text-indigo-700`}>Completed</span>;
+    default:
+      return <span className={`${base} bg-green-100 text-green-700`}>In class</span>;
+  }
 }

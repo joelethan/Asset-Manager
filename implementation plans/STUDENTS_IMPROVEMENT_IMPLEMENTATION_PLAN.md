@@ -1,5 +1,7 @@
 # Students Improvement Implementation Plan
 
+> **Progress: 78%** · 26 of 33 tasks done · auto-updated by `npm run plans:progress`
+
 Tracks the work to close the gaps in the Students area (directory, details, enrolments).
 Tick items as they land; add notes and decisions under each phase.
 
@@ -102,8 +104,22 @@ Review of the Promotions page (2026-12-08). 1–3 are about data safety and come
 - [x] 5. **No year-end overview.** → a summary of every class: done / students still to move.
       Done (2026-12-08): after choosing a year, Promotions shows every class (next class or
       "Completes", to move / promoted / repeat / completed, Open or Done). "All classes" goes back.
-- [ ] 6. **Past class lists empty out.** After promotion the old placement isn't "active", so last
+- [x] 6. **Past class lists empty out.** After promotion the old placement isn't "active", so last
       year's class list in Student Enrollments shows nobody. → past years list who was in the class.
+      Done (2026-12-08). Two questions now have two rules (`src/academics/enrollment-scope.ts`):
+      "in the class **now**" = open active placements; "in the class **that year**" = active,
+      promoted, retained or completed (never withdrawn/deleted). "That year" is now used by:
+      Student Enrollments, results by classroom, class report cards, fee eligibility, invoices.
+      So promoting a class after exams no longer hides its students from that year's results,
+      report cards or fees. Repeaters appear in both years (decision, 2026-12-08).
+      Student Enrollments: current year → "In Senior 1 now" + "Show students who've left";
+      past year → "In Senior 1 during 2026" with each student's outcome (Promoted to Senior 2
+      (2027) / Repeats in 2027 / Completed). Moves made before the history table use the
+      student's next placement for the "to" class.
+      Verified on the test DB (read-only): 2026 Senior 1 lists all 5 who attended; Deniso shows
+      in 2026 (repeats) and 2027 Senior 1; 2026 Senior 1 results include James Kato again.
+      Decision: one Student Enrollments screen, not two. The year picked decides the question
+      (current = now, past = that year); the heading says which.
 - [x] 7. **No record of who promoted whom, and when** (for "why is my child repeating?").
       Done (2026-12-08): new table `PlacementEvent` (migration `20261208150000_placement_events`,
       test DB only), written in the same transaction as each promote / repeat / complete; undo marks

@@ -1,4 +1,3 @@
-import NoDataComponent from "@/components/common/NoDataComponent";
 import SubmitButton from "@/components/common/SubmitButton";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -6,6 +5,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
 import { gradesApi } from "@/lib/api";
+import { errorMessage } from "@/lib/chat-stream";
+import { AlertCircle, ClipboardList, Search, Users } from "lucide-react";
 import React, { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
@@ -24,6 +25,12 @@ const ClassroomResults: React.FC = () => {
     if (!selectedTenant) return null;
 
     const schoolId = selectedTenant.id;
+    // Names for the selected class, year and term (for the messages below)
+    const names = {
+        className: (structure?.definitionsOptions as any[] | undefined)?.find((d) => String(d.id) === byDefinitionSelects?.definitionId)?.name ?? "this class",
+        yearName: (structure?.years as any[] | undefined)?.find((y) => String(y.id) === byDefinitionSelects?.yearId)?.name ?? "this year",
+        termName: (structure?.terms as any[] | undefined)?.find((t) => String(t.id) === byDefinitionSelects?.termId)?.name ?? "this term",
+    };
     const { control, handleSubmit, formState: { errors }, setValue, watch } = useForm({
         defaultValues: {
             yearId: byDefinitionSelects?.yearId || "",
@@ -60,11 +67,17 @@ const ClassroomResults: React.FC = () => {
                 data.termId,
                 data.definitionId
             );
+            if (!response.ok) {
+                setError(await errorMessage(response, "Couldn't load the results. Please try again."));
+                setByDefinitionResult({});
+                return;
+            }
             const results = await response.json();
             setByDefinitionResult(results);
         } catch (error) {
             console.error("Failed to fetch classroom results:", error);
-            setError("Failed to fetch results. Please try again.");
+            setError("Couldn't load the results. Check your connection and try again.");
+            setByDefinitionResult({});
         } finally {
             setIsLoading(false);
         }
@@ -249,19 +262,66 @@ const ClassroomResults: React.FC = () => {
                         </div>
                     </div>
                 )}
-            {/* No Data State */}
-            {!isLoading && (
-                (Object.keys(byDefinitionResult).length === 0 ||
-                    (byDefinitionResult && Array.isArray(byDefinitionResult.assessments) && byDefinitionResult.assessments.length === 0 &&
-                        Array.isArray(byDefinitionResult.results) && byDefinitionResult.results.length === 0)) && (
-                    <div className="px-6 pb-6">
-                        <NoDataComponent message="No results found for this classroom in the selected year and term." />
-                    </div>
-                )
-            )}
+            {/* Empty states: one for each reason there's no table */}
+            {!isLoading && <ClassroomResultsEmpty result={byDefinitionResult} error={error} names={names} />}
 
         </Card>
     );
 };
+
+/**
+ * Why there's no results table, said plainly:
+ * not loaded yet · couldn't load · no students in the class · no assessments for the term.
+ */
+function ClassroomResultsEmpty({
+    result,
+    error,
+    names,
+}: {
+    result: any;
+    error: string | null;
+    names: { className: string; yearName: string; termName: string };
+}) {
+    const loaded = !!result && (Array.isArray(result.results) || Array.isArray(result.assessments));
+    const students = loaded && Array.isArray(result.results) ? result.results.length : 0;
+    const assessments = loaded && Array.isArray(result.assessments) ? result.assessments.length : 0;
+
+    let content: { icon: React.ReactNode; title: string; text: string; tone?: "error" } | null = null;
+    if (error) {
+        content = { icon: <AlertCircle className="h-8 w-8 text-red-300" />, title: "Couldn't load the results", text: error, tone: "error" };
+    } else if (!loaded) {
+        content = {
+            icon: <Search className="h-8 w-8 text-slate-300" />,
+            title: "See a class's results",
+            text: "Choose an academic year, a term and a classroom, then select Load.",
+        };
+    } else if (students === 0) {
+        content = {
+            icon: <Users className="h-8 w-8 text-slate-300" />,
+            title: `No students in ${names.className} for ${names.yearName}`,
+            text: "Enroll students into this class from Students → Student Enrollments, then their results will show here.",
+        };
+    } else if (assessments === 0) {
+        content = {
+            icon: <ClipboardList className="h-8 w-8 text-slate-300" />,
+            title: `No assessments for ${names.className} in ${names.termName}`,
+            text: `${students} student${students === 1 ? " is" : "s are"} in the class, but no assessments have been set up for this term yet. Add them under Subjects → Create Assessment.`,
+        };
+    }
+    if (!content) return null;
+    return (
+        <div className="px-6 pb-6">
+            <div
+                className={`flex flex-col items-center justify-center rounded-lg border border-dashed px-6 py-12 text-center ${
+                    content.tone === "error" ? "border-red-200 bg-red-50/40" : "border-slate-300"
+                }`}
+            >
+                <div className="mb-3">{content.icon}</div>
+                <h3 className="font-semibold text-slate-900">{content.title}</h3>
+                <p className="mt-1 max-w-md text-sm text-slate-500">{content.text}</p>
+            </div>
+        </div>
+    );
+}
 
 export default ClassroomResults;
