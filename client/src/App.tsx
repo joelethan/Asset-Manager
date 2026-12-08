@@ -1,11 +1,13 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProfileProvider, useProfile } from "@/context/ProfileContext";
 import { TenantProvider } from "@/context/TenantContext";
+import VerifyEmail from "@/pages/VerifyEmail";
 import AcademicStructure from "@/pages/AcademicStructure";
 import Classes from "@/pages/Classes";
 import CreateSchool from "@/pages/CreateSchool";
 import Dashboard from "@/pages/Dashboard";
 import ForgotPassword from "@/pages/ForgotPassword";
+import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import ResetPassword from "@/pages/ResetPassword";
@@ -29,13 +31,17 @@ import Payments from "./pages/Billing/Payments";
 import Receipt from "./pages/Billing/Receipt";
 import Guardians from "./pages/Guardians";
 import DeletedAccounts from "./pages/DeletedAccounts";
+import PlatformSubscriptions from "./pages/PlatformSubscriptions";
+import PlanUsage from "./pages/PlanUsage";
+import SchoolProfile from "./pages/SchoolProfile";
 import ResultsManagement from "./pages/ResultsManagement";
 import SystemUsers from "./pages/SystemUsers";
 
 function RootRedirect() {
   const { isAuthenticated, initialized, profile } = useProfile();
   if (!initialized) return null;
-  return <Redirect to={isAuthenticated ? getPostAuthRedirect(profile) : "/login"} />;
+  // Visitors see the landing page; signed-in users go straight to their workspace
+  return isAuthenticated ? <Redirect to={getPostAuthRedirect(profile)} /> : <Landing />;
 }
 
 function PublicRoute({ component: Component }: { component: React.ComponentType }) {
@@ -79,6 +85,9 @@ function AppRouter() {
           <PublicRoute component={ForgotPassword} />
         </Route>
 
+        {/* The email verification link lands here, logged in or not */}
+        <Route path="/verify-email" component={VerifyEmail} />
+
         {/* Any logged-in user can change their password; logged-out users fall through to /login */}
         {isAuthenticated && <Route path="/reset-password" component={ResetPassword} />}
 
@@ -104,6 +113,9 @@ function AppRouter() {
             <Route path="/guardians" component={Guardians} />
             <Route path="/system-users" component={SystemUsers} />
             <Route path="/deleted-accounts" component={DeletedAccounts} />
+            <Route path="/platform/subscriptions" component={PlatformSubscriptions} />
+            <Route path="/plan" component={PlanUsage} />
+            <Route path="/school-profile" component={SchoolProfile} />
             {SHOW_BILLING && <Route path="/billing" component={BillingOverview} />}
             {SHOW_BILLING && <Route path="/billing/setup" component={FeeSetup} />}
             {SHOW_BILLING && <Route path="/billing/invoices" component={Invoices} />}

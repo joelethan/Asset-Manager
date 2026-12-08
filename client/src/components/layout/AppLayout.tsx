@@ -56,10 +56,17 @@ import {
   PieChart,
   Receipt,
   Wallet,
-  Trash2
+  Trash2,
+  CreditCard,
+  Gauge,
+  ArrowLeft,
+  School,
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
+import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner";
+import { UsageBanner } from "@/components/subscription/UsageBanner";
+import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -86,6 +93,9 @@ const allNavigation = [
   // { name: "Report Cards", href: "/report-cards", icon: FileText },
   { name: "System Users", href: "/system-users", icon: Users },
   { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
+  { name: "Subscriptions", href: "/platform/subscriptions", icon: CreditCard },
+  { name: "School profile", href: "/school-profile", icon: School },
+  { name: "Plan & usage", href: "/plan", icon: Gauge },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
@@ -99,9 +109,11 @@ interface AppLayoutProps {
   description?: string;
   breadcrumbs?: { label: string; href?: string }[];
   centered?: boolean;
+  /** Show the Atom logo above the title (sign-in and sign-up pages) */
+  logo?: boolean;
 }
 
-export function AppLayout({ children, title, description, breadcrumbs, centered }: AppLayoutProps) {
+export function AppLayout({ children, title, description, breadcrumbs, centered, logo }: AppLayoutProps) {
   const [location] = useLocation();
   const { tenants, selectedTenant, setSelectedTenant } = useTenant();
   const { isAuthenticated, profile, logout } = useProfile();
@@ -352,6 +364,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
             <div className="ml-auto flex items-center gap-4">
               {isAuthenticated ? (
                 <>
+                  <SubscriptionBadge />
                   {tenants && tenants.length > 1 ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20">
@@ -442,6 +455,16 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
           <main className="flex-1 p-4 md:p-8 overflow-y-auto">
             <div className="mx-auto w-full max-w-screen-2xl space-y-8 animate-fade-up">
               <div className={`space-y-1 print:hidden ${centered ? "text-center" : ""}`}>
+                {logo && (
+                  <>
+                    {/* <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+                      <ArrowLeft className="h-4 w-4" /> Back to home
+                    </Link> */}
+                    <Link href="/" aria-label="Atom home" className="block">
+                      <img src="/atom-logo.png" alt="Atom School Management" className="mx-auto mb-4 h-24 w-auto transition hover:opacity-80" />
+                    </Link>
+                  </>
+                )}
                 <h1 className="text-3xl font-display font-bold text-slate-900">{title}</h1>
                 {description && <p className="text-slate-500 text-lg">{description}</p>}
               </div>
@@ -454,7 +477,11 @@ export function AppLayout({ children, title, description, breadcrumbs, centered 
                   <Link href="/dashboard" className="mt-4 inline-block text-primary hover:underline">Go to dashboard</Link>
                 </div>
               ) : isAuthenticated ? (
-                <TermsGate>{children}</TermsGate>
+                <>
+                  <SubscriptionBanner />
+                  <UsageBanner />
+                  <TermsGate>{children}</TermsGate>
+                </>
               ) : (
                 children
               )}

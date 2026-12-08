@@ -1,4 +1,5 @@
 import { useCurrentRole } from "@/context/TenantContext";
+import { ImageUpload } from "@/components/common/ImageUpload";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -207,31 +208,8 @@ export default function Students() {
 
   const [loadingEnrolled, setLoadingEnrolled] = useState(false);
 
-  const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [avatarPreview, setAvatarPreview] = useState<string>("");
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  const ACCEPTED_AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp"];
-  const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2MB
-
-  const handleAvatarChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] ?? null;
-    if (!file) return;
-    if (!ACCEPTED_AVATAR_TYPES.includes(file.type)) {
-      toast({ title: "Invalid file", description: "Avatar must be PNG, JPG or WEBP", variant: "destructive" });
-      return;
-    }
-    if (file.size > MAX_AVATAR_BYTES) {
-      toast({ title: "File too large", description: "Avatar must be under 2MB", variant: "destructive" });
-      return;
-    }
-    setAvatarFile(file);
-    try {
-      const url = URL.createObjectURL(file);
-      setAvatarPreview(url);
-    } catch {
-      setAvatarPreview("");
-    }
-  };
+  /** Uploaded to Cloudinary as soon as it is picked; saved with the student */
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   const students = Array.isArray(studentsData) ? studentsData : studentsData?.data ?? [];
 
@@ -242,25 +220,12 @@ export default function Students() {
 
   const handleCreateStudent = async (data: StudentFormData) => {
     try {
-      // If a file was provided, convert to data URL and include in payload
-      const payload: any = { ...data };
-      if (avatarFile) {
-        const toDataUrl = (file: File) =>
-          new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-          });
-
-        payload.avatarUrl = await toDataUrl(avatarFile);
-      }
+      const payload: any = { ...data, avatarUrl: avatarUrl ?? undefined };
 
       await createStudent.mutateAsync({ schoolId: schoolId!, data: payload });
 
       reset();
-      setAvatarFile(null);
-      setAvatarPreview("");
+      setAvatarUrl(null);
       toast({ title: "Success", description: "Student created successfully" });
       refetchStudents();
     } catch (error: any) {
@@ -793,20 +758,15 @@ export default function Students() {
               <form onSubmit={handleSubmit(handleCreateStudent)} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label htmlFor="avatar">Avatar</Label>
-                    <div className="flex items-center gap-4">
-                      <Avatar className="h-16 w-16 cursor-pointer" onClick={() => avatarInputRef.current?.click()}>
-                        {avatarPreview ? (
-                          <AvatarImage src={avatarPreview} alt="Avatar preview" />
-                        ) : (
-                          <AvatarFallback>{(firstNameValue?.[0] || "") + (lastNameValue?.[0] || "")}</AvatarFallback>
-                        )}
-                      </Avatar>
-                      <div>
-                        <Input id="avatar" type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarChange} ref={avatarInputRef} />
-                        <p className="text-sm text-slate-500 mt-1">PNG/JPG/WEBP — max 2MB</p>
-                      </div>
-                    </div>
+                    <Label>Photo</Label>
+                    <ImageUpload
+                      kind="STUDENT_PHOTO"
+                      value={avatarUrl}
+                      onChange={setAvatarUrl}
+                      size={64}
+                      shape="circle"
+                      placeholder={<span className="text-sm font-medium text-slate-500">{(firstNameValue?.[0] || "") + (lastNameValue?.[0] || "")}</span>}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="firstName">First Name</Label>
