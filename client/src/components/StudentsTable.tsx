@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -214,7 +215,7 @@ export default function StudentsTable({
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center overflow-hidden">
                         {s.avatar_url ? (
-                          <img src={s.avatar_url} alt="Avatar" className="w-full h-full object-cover rounded-full" />
+                          <OptimizedImage src={s.avatar_url} width={32} faces alt="" className="w-full h-full object-cover rounded-full" />
                         ) : (
                           <span className="text-slate-400 font-bold">
                             {s.first_name?.charAt(0)}

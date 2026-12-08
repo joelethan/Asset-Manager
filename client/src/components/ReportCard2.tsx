@@ -1,3 +1,5 @@
+import { OptimizedImage } from "@/components/common/OptimizedImage";
+import { AvatarPlaceholder } from "@/components/common/AvatarPlaceholder";
 // Type definitions
 export interface ReportCardConfig {
   showCredits: boolean;
@@ -28,9 +30,9 @@ export interface Subject {
 }
 
 export interface ReportCardData {
-  school: { name: string; contact: string; motto: string | null };
+  school: { name: string; contact: string; motto: string | null; logoUrl?: string | null };
   term: { name: string; year: string; dates: string };
-  student: { name: string; regNo: string; class: string; stream: string };
+  student: { name: string; regNo: string; class: string; stream: string; photoUrl?: string | null };
   subjects: Subject[];
   summary: {
     totalMarks: number;
@@ -60,18 +62,23 @@ function Header({
   return (
     <div className="flex flex-col items-center border-b pb-4 mb-4">
       <div className="flex items-center w-full justify-between">
-        <div className="w-24 h-24 bg-gray-200 flex items-center justify-center rounded text-xs text-gray-500 border mr-4 print:border-black">
-          Logo
-        </div>
+        {school.logoUrl ? (
+          <OptimizedImage src={school.logoUrl} width={96} fit="fit" priority alt="" className="w-24 h-24 object-contain mr-4" />
+        ) : (
+          <div className="w-24 h-24 bg-gray-200 flex items-center justify-center rounded text-xs text-gray-500 border mr-4 print:border-black">
+            Logo
+          </div>
+        )}
         <div className="flex-1 flex flex-col items-center">
           <h1 className="text-2xl font-bold uppercase tracking-wide text-gray-900 print:text-black text-center">{school.name}</h1>
           <div className="text-sm text-gray-700 print:text-black text-center">{school.contact}</div>
           <div className="italic text-xs text-gray-500 print:text-black text-center">{school.motto}</div>
         </div>
-        <div className="w-24 h-24 bg-gray-200 flex items-center justify-center rounded text-xs text-gray-500 border ml-4 print:border-black overflow-hidden">
-          {/* Replace below with <img src={student.avatarUrl} ... /> if available */}
-          Avatar
-        </div>
+        {student.photoUrl ? (
+          <OptimizedImage src={student.photoUrl} width={96} faces priority alt="" className="w-24 h-24 object-cover rounded border ml-4 print:border-black" />
+        ) : (
+          <AvatarPlaceholder className="w-24 h-24 rounded border ml-4 print:border-black" />
+        )}
       </div>
       <div className="flex justify-center mt-2 gap-6 text-sm">
         <span className="font-semibold">{term.name}</span>

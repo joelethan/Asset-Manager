@@ -60,6 +60,7 @@ import {
   CreditCard,
   Gauge,
   ArrowLeft,
+  School,
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
@@ -93,6 +94,7 @@ const allNavigation = [
   { name: "System Users", href: "/system-users", icon: Users },
   { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
   { name: "Subscriptions", href: "/platform/subscriptions", icon: CreditCard },
+  { name: "School profile", href: "/school-profile", icon: School },
   { name: "Plan & usage", href: "/plan", icon: Gauge },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },

@@ -1,4 +1,5 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Button } from "@/components/ui/button";
 import { useTenant } from "@/context/TenantContext";
 import { billingApi } from "@/lib/api";
@@ -75,7 +76,7 @@ export default function Receipt() {
             </div>
           )}
           <header className="flex items-start gap-4 border-b pb-4">
-            {r.school?.logo_url && <img src={r.school.logo_url} alt="" className="h-14 w-14 object-contain" />}
+            {r.school?.logo_url && <OptimizedImage src={r.school.logo_url} width={56} fit="fit" priority alt="" className="h-14 w-14 object-contain" />}
             <div className="flex-1">
               <h2 className="text-lg font-bold">{r.school?.name}</h2>
               {r.school?.motto && <p className="text-xs italic text-slate-500">{r.school.motto}</p>}

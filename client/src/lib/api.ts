@@ -123,6 +123,8 @@ export const schoolsApi = {
   list: () => apiClient.get("/schools"),
   create: (data: unknown) => apiClient.post("/schools", data),
   get: (id: string) => apiClient.get(`/schools/${id}`),
+  /** logoUrl: an image uploaded through Atom, or "" to remove it */
+  update: (id: string, data: { logoUrl?: string }) => apiClient.patch(`/schools/${id}`, data),
 };
 
 // Term Templates endpoints
@@ -191,6 +193,8 @@ export const studentsApi = {
   importStudents: (schoolId: string, formData: FormData) =>
     // Use postForm so multipart/form-data is sent correctly
     apiClient.postForm(`/students/import/validate?schoolId=${schoolId}`, formData),
+  /** avatarUrl: a photo uploaded through Atom, or "" to remove it */
+  updatePhoto: (studentId: string, avatarUrl: string) => apiClient.patch(`/students/${studentId}`, { avatarUrl }),
   studentDetails: (schoolId: string, studentNoOrRegNo: string) =>
     apiClient.get(`/students/identity/${studentNoOrRegNo}?schoolId=${schoolId}`),
   addGuardian: (studentId: string, data: unknown) =>

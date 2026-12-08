@@ -15,7 +15,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
-import { gradesApi } from "@/lib/api";
+import { gradesApi, schoolsApi } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import ClassroomResults from "./ResultsManagement/ClassroomResults";
@@ -73,6 +74,18 @@ interface Grade {
 export default function ResultsManagement() {
     const { selectedTenant } = useTenant();
     const schoolId = selectedTenant?.id as string;
+    // The template previews show this school's own logo (shared cache with School profile)
+    const { data: schoolDetails } = useQuery({
+        queryKey: ["school", schoolId],
+        enabled: !!schoolId,
+        queryFn: async (): Promise<{ logo_url: string | null }> => {
+            const res = await schoolsApi.get(schoolId);
+            if (!res.ok) throw new Error("Couldn't load the school.");
+            const body = await res.json();
+            return body?.data ?? body;
+        },
+    });
+    const logoUrl = schoolDetails?.logo_url ?? null;
     const {
         structure,
         structureSchoolId,
@@ -391,7 +404,7 @@ export default function ResultsManagement() {
                         <CardContent>
                             <div className="flex justify-center">
                                 <div className="shadow print:shadow-none border print:border-0 bg-white">
-                                    <ReportCard data={exampleData} config={exampleConfig} />
+                                    <ReportCard data={{ ...exampleData, school: { ...exampleData.school, logoUrl } }} config={exampleConfig} />
                                 </div>
                             </div>
                         </CardContent>
@@ -404,7 +417,7 @@ export default function ResultsManagement() {
                         <CardContent>
                             <div className="flex justify-center">
                                 <div className="shadow print:shadow-none border print:border-0 bg-white">
-                                    <ReportCard2 data={exampleData2} config={exampleConfig2} />
+                                    <ReportCard2 data={{ ...exampleData2, school: { ...exampleData2.school, logoUrl } }} config={exampleConfig2} />
                                 </div>
                             </div>
                         </CardContent>
