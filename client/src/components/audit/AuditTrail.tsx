@@ -136,10 +136,11 @@ export function AuditTrail({ scope, showPeopleFilter, showSchoolFilter }: { scop
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          // Scrolls inside the card (filters and "Show older" stay put); headings stay visible
+          <div className="max-h-[max(20rem,calc(100vh-24rem))] overflow-auto rounded-md border border-slate-100">
             <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
+              <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_theme(colors.slate.200)]">
+                <tr className="text-slate-500">
                   <th className="w-8 py-2" />
                   <th className="py-2 pr-3 font-medium">When</th>
                   {scope !== "mine" && <th className="py-2 pr-3 font-medium">Who</th>}
