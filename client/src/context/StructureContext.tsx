@@ -162,7 +162,7 @@ export const StructureProvider = ({ children }: { children: React.ReactNode }) =
     const [byStudentResult, setByStudentResult] = useState<any>(null);
     const [byDefinitionResult, setByDefinitionResult] = useState<any>({});
     const [listAssessResult, setListAssessResult] = useState<any[]>([]);
-    const [activeStudentTab, setActiveStudentTab] = useState<string>("student-uploads");
+    const [activeStudentTab, setActiveStudentTab] = useState<string>("students");
     const structureRequestId = useRef(0);
 
     const fetchStructure = useCallback(async (schoolId: string) => {

@@ -1,4 +1,6 @@
 import { Button } from "@/components/ui/button";
+import { useStructure } from "@/context/StructureContext";
+import { fmtDay } from "@/pages/Students/shared";
 import { requestStudentEdit } from "@/lib/student-edit-request";
 import type { StudentPlacement } from "@/lib/api";
 import { OptimizedImage } from "@/components/common/OptimizedImage";
@@ -7,9 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DollarSign, Download, Edit2, Eye, RefreshCw } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
-import { useStructure } from "@/context/StructureContext";
-import { useTenant } from "@/context/TenantContext";
-import { studentsApi } from "@/lib/api";
 
 type Student = {
   id: string;
@@ -121,26 +120,12 @@ export default function StudentsTable({
     URL.revokeObjectURL(url);
   };
 
-  const { studentDetails, setStudentDetails, setActiveStudentTab } = useStructure();
-  const { selectedTenant } = useTenant();
-  const schoolId = selectedTenant?.id as string;
-
-  const handleViewStudent = async (studentNo: string) => {
-    setActiveStudentTab && setActiveStudentTab("view-student");
-    setStudentDetails && setStudentDetails({ identity: studentNo, details: studentDetails.details, loading: true });
-    if (schoolId && studentNo) {
-      try {
-        const response = await studentsApi.studentDetails(schoolId, studentNo);
-        const data = await response.json();
-        if (data) {
-          setStudentDetails({ identity: studentNo, details: data, loading: false });
-        } else {
-          setStudentDetails({ identity: studentNo, details: {}, loading: false });
-        }
-      } catch {
-        setStudentDetails({ identity: studentNo, details: {}, loading: false });
-      }
-    }
+  const { setStudentDetails, setActiveStudentTab } = useStructure();
+  /** Open the student on the Student Details tab (it loads them) */
+  const handleViewStudent = (studentNo: string) => {
+    if (!studentNo) return;
+    setStudentDetails({ identity: studentNo, details: null, loading: false });
+    setActiveStudentTab("view-student");
   };
   return (
     <Card className="border-slate-200">
@@ -234,8 +219,8 @@ export default function StudentsTable({
                   <td className="px-3 text-sm">
                     <StandingBadge placement={s.placement} />
                   </td>
-                  <td className="px-3 text-sm font-medium">{s.date_of_birth ? new Date(s.date_of_birth).toLocaleDateString() : "-"}</td>
-                  <td className="px-3 text-sm font-medium">{s.created_at ? new Date(s.created_at).toLocaleDateString() : "-"}</td>
+                  <td className="px-3 text-sm font-medium">{fmtDay(s.date_of_birth)}</td>
+                  <td className="px-3 text-sm font-medium">{fmtDay(s.created_at)}</td>
                   <td className="px-3 text-right space-x-2 flex justify-end">
                     <Button
                       size="sm"
