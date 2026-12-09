@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Circle, Search } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ArrowLeft, Circle, LogOut, Search, ShieldAlert } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { activityApi, type ActivitySessions, type ActivityUser, type SessionStatus } from "@/lib/api";
+import { activityApi, type ActivitySessions, type ActivityUser, type FailedReason, type FailedSignIn, type SessionStatus } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
 
 /** "2 h 15 min", "12 min", "under a minute" */
@@ -110,6 +111,8 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
         </CardContent>
       </Card>
 
+      <RecentFailures />
+
       <Card className="border-slate-200">
         <CardContent className="pt-6">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row">
@@ -137,6 +140,7 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
                   <th className="py-2 pr-3 font-medium">School · role</th>
                   <th className="py-2 pr-3 font-medium">Last seen</th>
                   <th className="py-2 pr-3 text-right font-medium">Sign-ins (30 days)</th>
+                  <th className="py-2 pr-3 text-right font-medium">Failed (30 days)</th>
                   <th className="py-2 pr-3 text-right font-medium">Time on (30 days)</th>
                   <th className="py-2" />
                 </tr>
@@ -149,6 +153,12 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
                         {u.onNow && <Circle className="h-2 w-2 fill-emerald-500 text-emerald-500" aria-label="On now" />}
                         {u.name}
                         {!u.isActive && <span className="rounded bg-slate-100 px-1.5 text-xs font-normal text-slate-500">inactive</span>}
+                        {u.flags.map((f) => (
+                          <span key={f.kind} className="inline-flex items-center gap-1 rounded bg-red-50 px-1.5 text-xs font-medium text-red-700" title="Unusual sign-in activity">
+                            <AlertTriangle className="h-3 w-3" />
+                            {f.kind === "FAILED_SIGN_INS" ? `${f.count} failed sign-ins today` : `new country: ${f.country}`}
+                          </span>
+                        ))}
                       </div>
                       <div className="text-xs text-slate-500">{u.email}</div>
                     </td>
@@ -161,6 +171,7 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
                     </td>
                     <td className="py-2.5 pr-3 text-slate-600" title={u.lastSeen ? fmt(u.lastSeen) : undefined}>{u.onNow ? "On now" : ago(u.lastSeen)}</td>
                     <td className="py-2.5 pr-3 text-right text-slate-600">{u.sessions30d || "—"}</td>
+                    <td className={`py-2.5 pr-3 text-right ${u.failedSignIns30d ? "font-medium text-red-700" : "text-slate-400"}`}>{u.failedSignIns30d || "—"}</td>
                     <td className="py-2.5 pr-3 text-right text-slate-600">{duration(u.activeSeconds30d)}</td>
                     <td className="py-2.5 text-right">
                       <Button size="sm" variant="ghost" onClick={() => onPick(u.id)}>Sign-ins</Button>
@@ -169,7 +180,7 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
                 ))}
                 {!shown.length && (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-sm text-slate-500">No one matches.</td>
+                    <td colSpan={7} className="py-10 text-center text-sm text-slate-500">No one matches.</td>
                   </tr>
                 )}
               </tbody>
@@ -185,6 +196,24 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
 }
 
 function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  /** Sign out one session, or (id "ALL") everywhere */
+  const signOut = async (id: string) => {
+    if (id === "ALL" && !window.confirm("Sign this person out on every device? They'll need to sign in again.")) return;
+    setBusy(id);
+    const res = id === "ALL" ? await activityApi.revokeAll(userId) : await activityApi.revoke(id);
+    setBusy(null);
+    if (!res.ok) {
+      toast({ title: "Couldn't sign out", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+      return;
+    }
+    const body: { signedOut: number } = await res.json();
+    toast({ title: id === "ALL" ? `Signed out everywhere (${body.signedOut})` : "Session signed out", description: "Recorded in the audit trail." });
+    await queryClient.invalidateQueries({ queryKey: ["platform-activity-sessions", userId] });
+    await queryClient.invalidateQueries({ queryKey: ["platform-activity-users"] });
+  };
   const { data, isLoading, error } = useQuery({
     queryKey: ["platform-activity-sessions", userId],
     queryFn: async (): Promise<ActivitySessions> => {
@@ -205,8 +234,17 @@ function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }
           <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">{(error as Error).message}</p>
         ) : data ? (
           <>
-            <h3 className="font-semibold text-slate-900">{data.user.name}</h3>
-            <p className="mb-4 text-sm text-slate-500">{data.user.email} · last 50 sign-ins</p>
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-semibold text-slate-900">{data.user.name}</h3>
+                <p className="text-sm text-slate-500">{data.user.email} · last 50 sign-ins</p>
+              </div>
+              {data.sessions.some((s) => s.status === "ON_NOW" || s.status === "IDLE") && (
+                <Button size="sm" variant="outline" className="text-red-700 hover:text-red-800" disabled={!!busy} onClick={() => signOut("ALL")}>
+                  <LogOut className="mr-1.5 h-3.5 w-3.5" /> {busy === "ALL" ? "Signing out…" : "Sign out everywhere"}
+                </Button>
+              )}
+            </div>
             {data.sessions.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -217,7 +255,8 @@ function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }
                       <th className="py-2 pr-3 text-right font-medium">Time on</th>
                       <th className="py-2 pr-3 font-medium">School</th>
                       <th className="py-2 pr-3 font-medium">Device · location</th>
-                      <th className="py-2 font-medium">Status</th>
+                      <th className="py-2 pr-3 font-medium">Status</th>
+                      <th className="py-2" />
                     </tr>
                   </thead>
                   <tbody>
@@ -230,10 +269,22 @@ function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }
                         <td className="py-2.5 pr-3 text-slate-600">
                           {s.device}
                           {s.location ? <span className="text-slate-400"> · {s.location}</span> : null}
+                          {s.newCountry && (
+                            <span className="ml-1 inline-flex items-center gap-1 rounded bg-red-50 px-1.5 text-xs font-medium text-red-700">
+                              <AlertTriangle className="h-3 w-3" /> new country
+                            </span>
+                          )}
                           {s.ipAddress ? <div className="text-xs text-slate-400">{s.ipAddress}</div> : null}
                         </td>
-                        <td className="py-2.5">
+                        <td className="py-2.5 pr-3">
                           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS[s.status].cls}`}>{STATUS[s.status].label}</span>
+                        </td>
+                        <td className="py-2.5 text-right">
+                          {(s.status === "ON_NOW" || s.status === "IDLE") && (
+                            <Button size="sm" variant="ghost" className="text-red-700 hover:text-red-800" disabled={!!busy} onClick={() => signOut(s.id)}>
+                              {busy === s.id ? "…" : "Sign out"}
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -243,8 +294,83 @@ function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }
             ) : (
               <p className="py-10 text-center text-sm text-slate-500">No sign-ins in the last 90 days.</p>
             )}
+            <h4 className="mb-2 mt-8 text-sm font-semibold text-slate-700">Failed sign-ins (last 50)</h4>
+            {data.failures.length ? <FailuresTable rows={data.failures} /> : <p className="text-sm text-slate-500">None in the last 90 days.</p>}
           </>
         ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+const REASON: Record<FailedReason, string> = {
+  BAD_PASSWORD: "Wrong password",
+  UNKNOWN_EMAIL: "No account with this email",
+  INACTIVE: "Account inactive",
+};
+
+function FailuresTable({ rows, showEmail }: { rows: FailedSignIn[]; showEmail?: boolean }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-slate-500">
+            <th className="py-2 pr-3 font-medium">When</th>
+            {showEmail && <th className="py-2 pr-3 font-medium">Email tried</th>}
+            <th className="py-2 pr-3 font-medium">Why it failed</th>
+            <th className="py-2 pr-3 font-medium">Device · location</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((f, i) => (
+            <tr key={i} className="border-b border-slate-100 last:border-0">
+              <td className="whitespace-nowrap py-2 pr-3 text-slate-600">{fmt(f.at)}</td>
+              {showEmail && <td className="py-2 pr-3 text-slate-900">{f.email}</td>}
+              <td className="py-2 pr-3 text-slate-600">{REASON[f.reason]}</td>
+              <td className="py-2 pr-3 text-slate-600">
+                {f.device}
+                {f.location ? <span className="text-slate-400"> · {f.location}</span> : null}
+                {f.ipAddress ? (
+                  <div className="text-xs text-slate-400">
+                    {f.ipAddress}
+                    {f.busyIp && <span className="ml-1 rounded bg-red-50 px-1 font-medium text-red-700">10+ failures from this IP today</span>}
+                  </div>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Latest failed sign-ins across Atom, including emails that have no account. */
+function RecentFailures() {
+  const [open, setOpen] = useState(false);
+  const { data } = useQuery({
+    queryKey: ["platform-activity-failures"],
+    queryFn: async (): Promise<FailedSignIn[]> => {
+      const res = await activityApi.failures();
+      return res.ok ? res.json() : [];
+    },
+    refetchInterval: 60_000,
+  });
+  const rows = data ?? [];
+  const today = rows.filter((r) => Date.now() - new Date(r.at).getTime() < 24 * 3600 * 1000).length;
+  const busy = rows.some((r) => r.busyIp);
+  return (
+    <Card className={busy ? "border-red-200" : "border-slate-200"}>
+      <CardContent className="pt-6">
+        <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-3 text-left">
+          <span className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+            <ShieldAlert className={`h-4 w-4 ${busy ? "text-red-600" : "text-slate-400"}`} />
+            Failed sign-ins: {today} in the last 24 hours
+            {busy && <span className="rounded bg-red-50 px-1.5 text-xs font-medium text-red-700">many from one IP</span>}
+          </span>
+          <span className="text-sm text-primary">{open ? "Hide" : "Show"}</span>
+        </button>
+        {open && <div className="mt-4">{rows.length ? <FailuresTable rows={rows.slice(0, 30)} showEmail /> : <p className="text-sm text-slate-500">None recorded.</p>}</div>}
       </CardContent>
     </Card>
   );
