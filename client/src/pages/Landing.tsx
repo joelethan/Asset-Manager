@@ -7,7 +7,9 @@ import {
   ChevronDown,
   Clock,
   ClipboardList,
+  FileSpreadsheet,
   FileText,
+  History,
   GraduationCap,
   Mail,
   MessageSquare,
@@ -29,23 +31,38 @@ const GREEN = "#178a06";
 const FEATURES = [
   {
     icon: Users,
-    title: "Students & guardians",
-    text: "One record per learner: class, stream, contacts and guardians, searchable in seconds.",
+    title: "Every learner in one place",
+    text: "No more paper registers or scattered spreadsheets. One record per learner, with class, stream, photo and date of birth, found in seconds.",
+  },
+  {
+    icon: FileSpreadsheet,
+    title: "Bring your students in fast",
+    text: "Fill in our spreadsheet and upload the whole school at once. Any row with a problem is listed so you can fix it.",
+  },
+  {
+    icon: UserPlus,
+    title: "Guardians you can reach",
+    text: "Each learner's guardians and how they're related. A parent with several children is linked to all of them.",
+  },
+  {
+    icon: History,
+    title: "Class history and promotions",
+    text: "See who is in a class now and who was in it in past years. Promote or repeat a whole class at year end, and record who finished or left.",
   },
   {
     icon: GraduationCap,
-    title: "Academic structure",
+    title: "Your school's structure",
     text: "Set up classes, streams, subjects and terms once. Ready-made term templates get you started.",
   },
   {
     icon: ClipboardList,
-    title: "Results & assessments",
-    text: "Teachers enter marks per subject; grades, positions and comments are worked out for you.",
+    title: "Marks without the maths",
+    text: "Teachers enter marks for tests and exams. Totals, grades, positions and comments are worked out for you.",
   },
   {
     icon: FileText,
-    title: "Report cards",
-    text: "Print-ready report cards for a whole class at once, with your school's name, logo and motto.",
+    title: "Report cards in minutes",
+    text: "Print report cards for a whole class at once, with your school's logo and motto. Marks are entered once, so nothing is copied by hand.",
   },
   ...(SHOW_BILLING
     ? [
@@ -76,14 +93,23 @@ const PLANS = [
     monthly: 450_000,
     term: 1_575_000,
     blurb: "For schools getting organised.",
-    points: ["1,500 message credits a month", "300 Ask Atom questions a month", "Email support"],
+    points: [
+      "Up to 1,500 SMS texts to parents a month",
+      "Ask Atom up to 300 questions a month",
+      "Help by email",
+    ],
   },
   {
     name: "Standard",
     monthly: 750_000,
     term: 2_625_000,
     blurb: "For growing schools that talk to parents often.",
-    points: ["3,000 message credits a month", "WhatsApp messages (coming soon)", "1,500 Ask Atom questions a month", "Email and chat support"],
+    points: [
+      "Up to 3,000 SMS texts to parents a month",
+      "WhatsApp messages to parents (coming soon)",
+      "Ask Atom up to 1,500 questions a month",
+      "Help by email and live chat",
+    ],
     popular: true,
   },
   {
@@ -91,14 +117,35 @@ const PLANS = [
     monthly: 1_000_000,
     term: 3_500_000,
     blurb: "For large schools that want everything.",
-    points: ["6,000 message credits a month", "WhatsApp messages (coming soon)", "5,000 Ask Atom questions a month", "Priority support"],
+    points: [
+      "Up to 6,000 SMS texts to parents a month",
+      "WhatsApp messages to parents (coming soon)",
+      "Ask Atom up to 5,000 questions a month",
+      "Help first: your questions answered before others",
+    ],
   },
 ];
+
+/** What every school gets, whichever plan it picks (plain words for head teachers and bursars) */
+const INCLUDED = [
+  "Unlimited student records, with photos and guardians",
+  "Upload the whole school from a spreadsheet",
+  "Guardians linked to all their children",
+  "Each learner's class history, year by year",
+  "Promote or repeat a whole class at year end",
+  "Teachers enter marks for tests and exams",
+  "Grades, positions and comments worked out for you",
+  "Report cards for a whole class, printed with your logo",
+  ...(SHOW_BILLING ? ["Fees, invoices and receipts for parents"] : []),
+  "Unlimited staff accounts: admins, bursars and teachers",
+  "Unlimited emails to parents, free",
+  "A record of who changed what, kept for 2 years",
+]
 
 const TRUST = [
   { icon: ShieldCheck, text: "Each school's data kept separate" },
   { icon: Smartphone, text: "Works on phone and computer" },
-  { icon: Clock, text: "Pay monthly or per term" },
+  { icon: Clock, text: "Pay per term or monthly" },
 ];
 
 const FAQS = [
@@ -108,7 +155,7 @@ const FAQS = [
   },
   {
     q: "How do we pay?",
-    a: "Choose monthly or per term. Per term covers four months and costs about 12% less. Talk to us and we'll send the payment details and record the payment for you.",
+    a: "Choose per term or monthly. Per term covers four months and costs about 12% less. Talk to us and we'll send the payment details and record the payment for you.",
   },
   {
     q: "Can we change plans later?",
@@ -158,7 +205,7 @@ const STEPS = [
 ];
 
 export default function Landing() {
-  const [billing, setBilling] = useState<Billing>("monthly");
+  const [billing, setBilling] = useState<Billing>("term");
   /** The plan card the visitor clicked; Standard to begin with */
   const [selectedPlan, setSelectedPlan] = useState("Standard");
 
@@ -392,9 +439,9 @@ export default function Landing() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="font-display text-3xl font-bold text-slate-900">Simple pricing</h2>
-            <p className="mt-3 text-slate-600">Pay per month, or per term (four months) and save about 12%.</p>
+            <p className="mt-3 text-slate-600">Pay per term (four months) and save about 12%, or pay month by month.</p>
             <div className="mt-6 inline-flex rounded-full border border-slate-200 bg-white p-1 text-sm">
-              {(["monthly", "term"] as Billing[]).map((b) => (
+              {(["term", "monthly"] as Billing[]).map((b) => (
                 <button
                   key={b}
                   onClick={() => setBilling(b)}
@@ -447,9 +494,31 @@ export default function Landing() {
               </div>
             ))}
           </div>
-          <p className="mt-8 text-center text-sm text-slate-500">
-            Every plan includes students, results, report cards{SHOW_BILLING ? ", fees" : ""} and staff accounts. Email messages to parents are always free; message credits are for SMS and WhatsApp, coming soon.
-          </p>
+          {/* The plans differ only in messages, Ask Atom and help; everything else is in all of them */}
+          <div className="mx-auto mt-10 max-w-4xl rounded-2xl border border-slate-200 bg-white p-8">
+            <h3 className="font-display text-lg font-semibold text-slate-900">Included in every plan</h3>
+            <ul className="mt-4 grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
+              {INCLUDED.map((item) => (
+                <li key={item} className="flex gap-2">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0" style={{ color: GREEN }} /> {item}
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-6 space-y-2 border-t border-slate-100 pt-5 text-sm text-slate-600">
+              <div>
+                <dt className="inline font-medium text-slate-900">SMS texts: </dt>
+                <dd className="inline">one short text (up to 160 letters) to one parent counts as one. A longer text counts as two or more. WhatsApp messages count as two.</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium text-slate-900">Ask Atom: </dt>
+                <dd className="inline">type a question in plain words, like "Who came top in P.5 this term?", and Atom answers from your school's records.</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium text-slate-900">Unused texts </dt>
+                <dd className="inline">from your monthly allowance don't carry over to the next month. Need more? Buy extra texts at any time; those never expire.</dd>
+              </div>
+            </dl>
+          </div>
         </div>
       </section>
 

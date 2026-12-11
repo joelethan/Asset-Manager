@@ -65,6 +65,7 @@ import {
   Activity,
   ScrollText,
   History,
+  MessagesSquare,
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
@@ -72,12 +73,14 @@ import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner
 import { UsageBanner } from "@/components/subscription/UsageBanner";
 import { SubscriptionBadge } from "@/components/subscription/SubscriptionBadge";
 import { ReactNode, useEffect, useState } from "react";
+import { useStaffChatUnread } from "@/hooks/use-staff-chat-unread";
 import { Link, useLocation } from "wouter";
 
 const appName = resolveAppName();
 
 const allNavigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Chat", href: "/chat", icon: MessagesSquare },
   { name: "Login", href: "/login", icon: UserIcon },
   { name: "Register", href: "/register", icon: UserPlus },
   { name: "Academic Structure", href: "/academic-structure", icon: Calendar },
@@ -129,6 +132,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
   const hasMemberships = !!profile?.memberships?.length;
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const chatUnread = useStaffChatUnread(isAuthenticated && canAccessRoute(currentRole, "/chat") && !!selectedTenant?.id);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -214,6 +218,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
                         <Link href={item.href}>
                           <item.icon className="size-5" />
                           <span>{item.name}</span>
+                          {item.href === "/chat" && chatUnread > 0 && <UnreadBadge n={chatUnread} />}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -264,6 +269,7 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
                         <Link href={item.href}>
                           <item.icon className="size-4" />
                           <span>{item.name}</span>
+                          {item.href === "/chat" && chatUnread > 0 && <UnreadBadge n={chatUnread} />}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -499,5 +505,14 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
       </div>
       {isAuthenticated && <ChatLauncher />}
     </SidebarProvider>
+  );
+}
+
+/** Unread chat messages, on the Chat menu item */
+function UnreadBadge({ n }: { n: number }) {
+  return (
+    <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-white group-data-[collapsible=icon]:hidden" aria-label={`${n} unread`}>
+      {n > 99 ? "99+" : n}
+    </span>
   );
 }
