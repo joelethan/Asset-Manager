@@ -8,12 +8,12 @@ _Statuses checked against the code on 2026-11-29. Tick items here as work lands.
 
 - [x] M1: Schema and fee catalogue (migration applied to Neon)
 - [x] M2: Invoice generation, code complete
-- [ ] M2: Manual QA
+- [x] M2: Manual QA (2026-12-11, API walkthrough on the test DB)
 - [x] M3: Payments and receipts, code complete
-- [ ] M3: Manual QA
+- [x] M3: Manual QA (2026-12-11, test DB)
 - [x] M4: Reporting and integration, code complete
-- [ ] M4: QA with real data (totals reconcile)
-- [ ] M5: e2e and tenant-isolation tests, bulk generation performance check
+- [x] M4: QA with realistic test data: totals reconcile by hand (2026-12-11)
+- [~] M5: e2e and tenant-isolation tests (done 2026-12-11, 35 checks pass; waiver-cap bug fixed in backend PR #58). Bulk generation performance check still to do
 - [ ] M5: UAT with one real school's fee schedule
 
 ## Objective
