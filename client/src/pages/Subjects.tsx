@@ -1,3 +1,5 @@
+import { useDefaultYearTerm, useSchoolYears } from "@/hooks/use-school-years";
+import { isActiveYear } from "@/lib/academic-years";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -88,8 +90,6 @@ export default function Subjects() {
     structure,
     fetchStructure,
     subjectOptions,
-    termOptions,
-    yearOptions,
     gradingStudents,
     setSubjectOptions,
     definitionsOptions,
@@ -181,6 +181,8 @@ export default function Subjects() {
     formState: { errors: assessmentErrors },
     control: controlAssessment,
     getValues: getAssessmentValues,
+    setValue: setAssessmentValue,
+    watch: watchAssessment,
   } = useForm<AssessmentFormData>({
     defaultValues: {
       yearId: "",
@@ -427,6 +429,24 @@ export default function Subjects() {
     prevGradeTermRef.current = globalSelectValues.gradeTerm;
     prevGradeYearRef.current = globalSelectValues.gradeYear;
   }, [globalSelectValues.gradeTerm, globalSelectValues.gradeYear, setValue, setGlobalSelectValues]);
+
+  // Same year list as every other page; both forms start on the current year and term.
+  const schoolYears = useSchoolYears(schoolId);
+  useDefaultYearTerm(
+    schoolYears,
+    globalSelectValues.gradeYear,
+    (v) => setGlobalSelectValues((prev) => ({ ...prev, gradeYear: v, gradeTerm: "" })),
+    globalSelectValues.gradeTerm,
+    (v) => setGlobalSelectValues((prev) => ({ ...prev, gradeTerm: v })),
+  );
+  const newAssessmentYear = watchAssessment("yearId");
+  useDefaultYearTerm(
+    schoolYears,
+    newAssessmentYear,
+    (v) => { setAssessmentValue("yearId", v); setAssessmentValue("termId", ""); },
+    watchAssessment("termId"),
+    (v) => setAssessmentValue("termId", v),
+  );
 
   // Add these state variables near your other useState hooks:
   const [isFilterLoading, setIsFilterLoading] = useState(false);
@@ -933,17 +953,17 @@ export default function Subjects() {
                             <SelectValue placeholder="Select academic year" />
                           </SelectTrigger>
                           <SelectContent>
-                            {structure?.years && structure.years.length > 0 ? (
-                              structure.years.map(year => (
+                            {schoolYears.years.length > 0 ? (
+                              schoolYears.years.map(year => (
                                 <SelectItem key={year.id} value={year.id}>
                                   {year.name || `Year ${year.id}`}
-                                  {year.status === "active" && (
+                                  {isActiveYear(year) && (
                                     <span className="ml-2 text-green-600 font-semibold">(Active)</span>
                                   )}
                                 </SelectItem>
                               ))
                             ) : (
-                              <div className="px-4 py-2 text-sm text-gray-500">No academic years available</div>
+                              <div className="px-4 py-2 text-sm text-gray-500">No academic years yet. Add one in Academic structure.</div>
                             )}
                           </SelectContent>
                         </Select>
@@ -973,8 +993,8 @@ export default function Subjects() {
                             <SelectValue placeholder="Select term" />
                           </SelectTrigger>
                           <SelectContent>
-                            {structure?.terms && structure.terms.length > 0 ? (
-                              structure.terms.map(term => (
+                            {schoolYears.termsFor(globalSelectValues.gradeYear).length > 0 ? (
+                              schoolYears.termsFor(globalSelectValues.gradeYear).map(term => (
                                 <SelectItem key={term.id} value={term.id}>{term.name}</SelectItem>
                               ))
                             ) : (
@@ -1307,17 +1327,17 @@ export default function Subjects() {
                             <SelectValue placeholder="Select academic year" />
                           </SelectTrigger>
                           <SelectContent>
-                            {yearOptions.length > 0 ? (
-                              yearOptions.map(year => (
+                            {schoolYears.years.length > 0 ? (
+                              schoolYears.years.map(year => (
                                 <SelectItem key={year.id} value={year.id}>
                                   {year.name || `Year ${year.id}`}
-                                  {year.status === "active" && (
+                                  {isActiveYear(year) && (
                                     <span className="ml-2 text-green-600 font-semibold">(Active)</span>
                                   )}
                                 </SelectItem>
                               ))
                             ) : (
-                              <div className="px-4 py-2 text-sm text-gray-500">No years available</div>
+                              <div className="px-4 py-2 text-sm text-gray-500">No academic years yet. Add one in Academic structure.</div>
                             )}
                           </SelectContent>
                         </Select>
@@ -1339,8 +1359,8 @@ export default function Subjects() {
                             <SelectValue placeholder="Select term" />
                           </SelectTrigger>
                           <SelectContent>
-                            {termOptions.length > 0 ? (
-                              termOptions.map(term => (
+                            {schoolYears.termsFor(newAssessmentYear).length > 0 ? (
+                              schoolYears.termsFor(newAssessmentYear).map(term => (
                                 <SelectItem key={term.id} value={term.id}>{term.name}</SelectItem>
                               ))
                             ) : (

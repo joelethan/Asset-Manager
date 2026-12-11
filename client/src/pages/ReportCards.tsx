@@ -1,3 +1,5 @@
+import { useDefaultYearTerm, useSchoolYears } from "@/hooks/use-school-years";
+import { yearLabel } from "@/lib/academic-years";
 import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -124,6 +126,17 @@ export default function ReportCards() {
       autoPublish: false,
     },
   });
+
+  // Same year list as every other page; start on the current year and term.
+  const schoolYears = useSchoolYears(schoolId);
+  const formYear = watch("selectedYear");
+  useDefaultYearTerm(
+    schoolYears,
+    formYear,
+    (v) => { setValue("selectedYear", v); setValue("selectedTerm", ""); },
+    watch("selectedTerm"),
+    (v) => setValue("selectedTerm", v),
+  );
 
   // Fetch data on mount
   useEffect(() => {
@@ -551,7 +564,7 @@ export default function ReportCards() {
               <CardDescription>Generate report cards for students (10.1)</CardDescription>
             </CardHeader>
             <CardContent>
-              {(structure?.years.length === 0) ? (
+              {(schoolYears.ready && schoolYears.years.length === 0) ? (
                 <Alert>
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
@@ -573,9 +586,9 @@ export default function ReportCards() {
                               <SelectValue placeholder="Select academic year" />
                             </SelectTrigger>
                             <SelectContent>
-                              {structure?.years.map((year) => (
+                              {schoolYears.years.map((year) => (
                                 <SelectItem key={year.id} value={year.id}>
-                                  {year.name}
+                                  {yearLabel(year)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -596,7 +609,7 @@ export default function ReportCards() {
                               <SelectValue placeholder="Select term" />
                             </SelectTrigger>
                             <SelectContent>
-                              {structure?.terms.map((term) => (
+                              {schoolYears.termsFor(formYear).map((term) => (
                                 <SelectItem key={term.id} value={term.id}>
                                   {term.name}
                                 </SelectItem>

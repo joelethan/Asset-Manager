@@ -1,3 +1,5 @@
+import { useSchoolYears } from "@/hooks/use-school-years";
+import { isActiveYear } from "@/lib/academic-years";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -20,28 +22,17 @@ export interface AcademicYearOptionData {
   status?: string | null;
 }
 
-const EMPTY_ACADEMIC_YEARS: AcademicYearOptionData[] = [];
-
+/** @deprecated use useSchoolYears; kept for the Dashboard and statement. Newest year first. */
 export function useAcademicYears(schoolId?: string): AcademicYearOptionData[] {
-  const { structure, structureSchoolId, fetchStructure } = useStructure();
-
-  useEffect(() => {
-    if (schoolId && structureSchoolId !== schoolId) {
-      void fetchStructure(schoolId);
-    }
-  }, [fetchStructure, schoolId, structureSchoolId]);
-
-  return structureSchoolId === schoolId
-    ? structure?.years ?? EMPTY_ACADEMIC_YEARS
-    : EMPTY_ACADEMIC_YEARS;
+  return useSchoolYears(schoolId).years as AcademicYearOptionData[];
 }
 
 export const academicYearOption = (year: AcademicYearOptionData) => ({
   value: year.id,
   label: (
     <>
-      {year.name || `Year ${year.id}`}
-      {year.status?.trim().toLowerCase() === "active" && (
+      {year.name || "Unnamed year"}
+      {isActiveYear(year) && (
         <span className="ml-2 text-green-600 font-semibold">(Active)</span>
       )}
     </>

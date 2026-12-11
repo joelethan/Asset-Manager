@@ -1,3 +1,4 @@
+import { currentYearOf } from "@/lib/academic-years";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, GraduationCap, Repeat, TrendingUp, Undo2, XCircle } from "lucide-react";
@@ -54,15 +55,7 @@ export default function Promotions() {
   );
 
   // The current academic year: the one the school marked Active, else the one running today, else the latest
-  const currentYearId = useMemo(() => {
-    if (!years.length) return "";
-    const now = Date.now();
-    return (
-      years.find((y) => y.status === "active") ??
-      years.find((y) => +new Date(y.start_date) <= now && now <= +new Date(y.end_date)) ??
-      years[years.length - 1]
-    ).id;
-  }, [years]);
+  const currentYearId = useMemo(() => currentYearOf(years)?.id ?? "", [years]);
   const [fromYearId, setFromYearId] = useState("");
   // Pre-select it, and again whenever the chosen year isn't one of this school's (e.g. after switching school)
   useEffect(() => {

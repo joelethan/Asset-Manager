@@ -18,16 +18,8 @@ export const fmtDay = (iso?: string | Date | null) =>
 /** Today as YYYY-MM-DD (for date inputs) */
 export const todayYmd = () => new Date().toISOString().slice(0, 10);
 
-/** The school's current academic year: marked Active, else the one running today, else the latest. */
-export function currentYearOf<T extends { id: string; status?: string; start_date: string; end_date: string }>(years: T[]): T | undefined {
-  if (!years.length) return undefined;
-  const now = Date.now();
-  return (
-    years.find((y) => y.status === "active") ??
-    years.find((y) => +new Date(y.start_date) <= now && now <= +new Date(y.end_date)) ??
-    [...years].sort((a, b) => +new Date(b.start_date) - +new Date(a.start_date))[0]
-  );
-}
+/** The school's current academic year (one rule for the whole app). */
+export { currentYearOf } from "@/lib/academic-years";
 
 /** A friendly message where a list would be. */
 export function EmptyState({ icon, title, text, action }: { icon: ReactNode; title: string; text: string; action?: ReactNode }) {
