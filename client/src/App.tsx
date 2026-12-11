@@ -37,6 +37,7 @@ import PlanUsage from "./pages/PlanUsage";
 import SchoolProfile from "./pages/SchoolProfile";
 import Promotions from "./pages/Promotions";
 import MyActivity from "./pages/MyActivity";
+import StaffChat from "./pages/StaffChat";
 import AuditTrailPage from "./pages/AuditTrailPage";
 import ResultsManagement from "./pages/ResultsManagement";
 import SystemUsers from "./pages/SystemUsers";
@@ -123,6 +124,7 @@ function AppRouter() {
             <Route path="/school-profile" component={SchoolProfile} />
             <Route path="/promotions" component={Promotions} />
             <Route path="/my-activity" component={MyActivity} />
+            <Route path="/chat" component={StaffChat} />
             <Route path="/audit-trail" component={AuditTrailPage} />
             {SHOW_BILLING && <Route path="/billing" component={BillingOverview} />}
             {SHOW_BILLING && <Route path="/billing/setup" component={FeeSetup} />}

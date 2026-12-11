@@ -54,6 +54,8 @@ const ROUTE_ROLES: [string, AppRole[]][] = [
   ["/school-profile", ADMIN],
   ["/promotions", ADMIN],
   ["/my-activity", ALL_STAFF],
+  // Staff of a school only (support has no school to chat in)
+  ["/chat", ["SCHOOL_ADMIN", "TEACHER", "BURSAR"]],
   ["/audit-trail", ADMIN],
   ["/settings", ADMIN],
   ["/schools-create", ADMIN],
