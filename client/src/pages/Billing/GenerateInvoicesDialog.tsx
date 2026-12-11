@@ -1,3 +1,4 @@
+import { currentTermOf } from "@/lib/academic-years";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -49,7 +50,10 @@ export function GenerateInvoicesDialog({
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>("select");
   const [yearId, setYearId] = useState(defaultYearId);
-  const [termId, setTermId] = useState(defaultTermId ?? "");
+  // No term chosen on the page → start on the term running today (else the first term).
+  const [termId, setTermId] = useState(
+    () => defaultTermId ?? currentTermOf(options.years.find((y) => y.id === defaultYearId)?.terms ?? [])?.id ?? "",
+  );
   const [classId, setClassId] = useState(defaultClassId ?? ALL);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [result, setResult] = useState<GenerateResult | null>(null);

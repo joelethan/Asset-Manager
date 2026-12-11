@@ -1,3 +1,5 @@
+import { useDefaultYearTerm, useSchoolYears } from "@/hooks/use-school-years";
+import { isActiveYear } from "@/lib/academic-years";
 import SubmitButton from "@/components/common/SubmitButton";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -22,6 +24,15 @@ const ClassroomResults: React.FC = () => {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    // Same year list as every other page; start on the current year and term.
+    const schoolYears = useSchoolYears(selectedTenant?.id);
+    useDefaultYearTerm(
+        schoolYears,
+        byDefinitionSelects?.yearId,
+        (v) => setByDefinitionSelects((prev: any) => ({ ...prev, yearId: v, termId: "" })),
+        byDefinitionSelects?.termId,
+        (v) => setByDefinitionSelects((prev: any) => ({ ...prev, termId: v })),
+    );
     if (!selectedTenant) return null;
 
     const schoolId = selectedTenant.id;
@@ -99,17 +110,17 @@ const ClassroomResults: React.FC = () => {
                                         <SelectValue placeholder="Select academic year" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {structure?.years && structure.years.length > 0 ? (
-                                            structure.years.map(year => (
+                                        {schoolYears.years.length > 0 ? (
+                                            schoolYears.years.map(year => (
                                                 <SelectItem key={year.id} value={year.id}>
                                                     {year.name || `Year ${year.id}`}
-                                                    {year.status === "active" && (
+                                                    {isActiveYear(year) && (
                                                         <span className="ml-2 text-green-600 font-semibold">(Active)</span>
                                                     )}
                                                 </SelectItem>
                                             ))
                                         ) : (
-                                            <div className="px-4 py-2 text-sm text-gray-500">No academic years available</div>
+                                            <div className="px-4 py-2 text-sm text-gray-500">No academic years yet. Add one in Academic structure.</div>
                                         )}
                                     </SelectContent>
                                 </Select>
@@ -129,8 +140,8 @@ const ClassroomResults: React.FC = () => {
                                         <SelectValue placeholder="Select term" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {structure?.terms && structure.terms.length > 0 ? (
-                                            structure.terms.map(term => (
+                                        {schoolYears.termsFor(byDefinitionSelects?.yearId).length > 0 ? (
+                                            schoolYears.termsFor(byDefinitionSelects?.yearId).map(term => (
                                                 <SelectItem key={term.id} value={term.id}>{term.name}</SelectItem>
                                             ))
                                         ) : (

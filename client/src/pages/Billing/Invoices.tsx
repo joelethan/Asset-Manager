@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useSchoolYears } from "@/hooks/use-school-years";
 import { useTenant } from "@/context/TenantContext";
 import { billingApi } from "@/lib/api";
 import { formatMoney } from "@/lib/money";
@@ -24,7 +25,6 @@ import {
   invoiceStatusLabel,
   StudentRef,
   studentName,
-  useAcademicYears,
 } from "./shared";
 
 const ALL = "__all__";
@@ -57,7 +57,7 @@ interface InvoicePage {
 export default function Invoices() {
   const { selectedTenant } = useTenant();
   const schoolId = selectedTenant?.id as string | undefined;
-  const academicYears = useAcademicYears(schoolId);
+  const { years: academicYears, pickYear } = useSchoolYears(schoolId);
 
   const [yearId, setYearId] = useState("");
   const [termId, setTermId] = useState(ALL);
@@ -81,11 +81,11 @@ export default function Invoices() {
     queryFn: () => fetchJson(billingApi.options(schoolId!), "Failed to load billing options"),
   });
 
+  // Start on the school's current year; and again if the chosen year isn't this school's (e.g. after switching school).
   useEffect(() => {
-    if (!yearId && academicYears.length) {
-      setYearId((academicYears.find((y) => y.status?.toLowerCase() === "active") ?? academicYears[0]).id);
-    }
-  }, [academicYears, yearId]);
+    const id = pickYear(yearId);
+    if (id !== yearId) setYearId(id);
+  }, [pickYear, yearId]);
 
   const year = options.data?.years.find((y) => y.id === yearId);
 

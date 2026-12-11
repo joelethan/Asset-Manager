@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
-import { useAcademicYears } from "@/hooks/use-academic-structure";
+import { useSchoolYears } from "@/hooks/use-school-years";
 import { useEnrollStudent } from "@/hooks/use-enrollments";
 import { useStudents } from "@/hooks/use-students";
 import { useToast } from "@/hooks/use-toast";
@@ -93,10 +93,9 @@ export default function Classes() {
   const { data: studentsData } = useStudents(schoolId);
   const enrollStudent = useEnrollStudent();
 
-  const { data: years } = useAcademicYears(schoolId);
-  const yearList = Array.isArray(years) ? years : [];
-  const activeYear = yearList.find((y: any) => String(y.status).toLowerCase() === "active");
-  const yearId = activeYear ? activeYear.id : (yearList[0]?.id ?? null);
+  // Enrol into the school's current year (same rule as every other page)
+  const { currentYearId } = useSchoolYears(schoolId);
+  const yearId = currentYearId || null;
 
   const students = Array.isArray(studentsData) ? studentsData : studentsData?.data ?? [];
 
