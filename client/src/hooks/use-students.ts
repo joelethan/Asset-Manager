@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { studentsApi } from "@/lib/api";
+import { errorMessage } from "@/lib/chat-stream";
 
 export function useStudents(schoolId?: string) {
   return useQuery({
@@ -31,10 +32,8 @@ export function useCreateStudent() {
   return useMutation({
     mutationFn: async ({ schoolId, data }: { schoolId: string; data: unknown }) => {
       const res = await studentsApi.create(schoolId, data);
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error?.message || "Failed to create student");
-      }
+      // The backend's own reason (e.g. a duplicate email), not a generic message
+      if (!res.ok) throw new Error(await errorMessage(res, "Couldn't add the student."));
       return res.json();
     },
     onSuccess: (_data, variables) => {

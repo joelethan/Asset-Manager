@@ -154,13 +154,20 @@ export function GuardiansPanel({ studentId, studentName, guardians, canManage, o
               editing === "new"
                 ? await run(studentsApi.addGuardian(studentId, values), "Guardian added", "Couldn't add the guardian")
                 : await run(
-                    guardiansApi.update(editing.id, {
-                      firstName: values.firstName,
-                      lastName: values.lastName,
-                      // Blank clears it (the backend keeps at least one way to reach them)
-                      email: values.email ?? null,
-                      phone: values.phone ?? null,
-                    }),
+                    (async () => {
+                      const res = await guardiansApi.update(editing.id, {
+                        firstName: values.firstName,
+                        lastName: values.lastName,
+                        // Blank clears it (the backend keeps at least one way to reach them)
+                        email: values.email ?? null,
+                        phone: values.phone ?? null,
+                      });
+                      // The relation belongs to this student's link, so it's saved separately
+                      if (res.ok && values.relation && values.relation !== editing.relation) {
+                        return guardiansApi.updateRelation(studentId, editing.id, values.relation);
+                      }
+                      return res;
+                    })(),
                     "Guardian updated",
                     "Couldn't update the guardian",
                   );
@@ -266,7 +273,7 @@ function GuardianDialog({
             <Input id="g-last" {...register("lastName", { required: "Enter a last name", validate: (v) => !!v.trim() || "Enter a last name" })} />
             {error(errors.lastName?.message)}
           </div>
-          {isNew && (
+          {(
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="g-relation">Relation to the student</Label>
               <Controller

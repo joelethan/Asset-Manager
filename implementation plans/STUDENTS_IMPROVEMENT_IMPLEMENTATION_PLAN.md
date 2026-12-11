@@ -1,6 +1,6 @@
 # Students Improvement Implementation Plan
 
-> **Progress: 82%** · 28 of 34 tasks done · auto-updated by `npm run plans:progress`
+> **Progress: 100%** · 33 of 33 tasks done · auto-updated by `npm run plans:progress`
 
 Tracks the work to close the gaps in the Students area (directory, details, enrolments).
 Tick items as they land; add notes and decisions under each phase.
@@ -160,16 +160,34 @@ Replaces the earlier Phase 4 list (its items are merged in here).
       starting Senior 1 · 2027; both show as Left in the directory, details and history.
       Decision: a student who left is excluded from "in the class that year" lists (results,
       report cards, invoices for that year). Revisit if schools need report cards for leavers.
-- [ ] 3. **Student Enrollments in one step:** load as soon as year + class are chosen; current year
+- [x] 3. **Student Enrollments in one step:** load as soon as year + class are chosen; current year
       pre-selected (as on Promotions).
-- [ ] 4. **Change a guardian's relation** after adding them (needs a small backend endpoint).
-- [ ] 5. **One date format** ("3 Apr 2012") in the directory and enrolments tables.
-- [ ] 6. **Old-style messages:** replace "Failed to …" toasts and `confirm()` with dialogs and the
+      Done (2026-12-09): loads as soon as year + class are chosen (no Load button); current year
+      pre-selected and labelled (Active).
+- [x] 4. **Change a guardian's relation** after adding them (needs a small backend endpoint).
+      Done (2026-12-09): `PATCH /guardians/:studentId/guardians/:guardianId/relation`; the Relation
+      field now shows when editing a guardian too.
+- [x] 5. **One date format** ("3 Apr 2012") in the directory and enrolments tables.
+      Done (2026-12-09): "3 Apr 2012" in the directory, enrolments and the student's fee statement
+      (`fmtDay` in `pages/Students/shared.tsx`).
+- [x] 6. **Old-style messages:** replace "Failed to …" toasts and `confirm()` with dialogs and the
       backend's real messages.
-- [ ] 7. **A page per student** (`/students/STU003`) instead of the Student Details tab, so it can be
-      linked to, bookmarked and reached with Back.
-- [ ] 8. **Split `Students.tsx`** (~1,450 lines) into one file per tab; remove the hidden Assessments
+      Done (2026-12-09): the student screens show the backend's real reason; `confirm()` went with the
+      removed Assessments code. Fixed on the way: Bulk Enroll said "Success" even when refused;
+      creating a student showed only "Failed to create student" (wrong error field).
+- [~] ~~7. **A page per student** (`/students/STU003`) instead of the Student Details tab, so it can be
+      linked to, bookmarked and reached with Back.~~
+      Built, then undone (2026-12-09): kept the Student Details tab. The directory's view/edit
+      buttons open the tab; it keeps the clearer "Couldn't find …" message and reloads by the new
+      Student No after one is changed.
+- [x] 8. **Split `Students.tsx`** (~1,450 lines) into one file per tab; remove the hidden Assessments
       code.
+      Done (2026-12-09): 1,538 lines → a 56-line shell + one file per tab in `pages/Students/`
+      (DirectoryTab, UploadsTab, EnrollmentsTab, AddStudentDialog, BulkEnrollDialog, shared);
+      hidden Assessments code removed.
+      **Found: there was no way to add a single student** — the form's tab was commented out, and the
+      form itself sent the date of birth as YYYY-MM-DD (the backend wants DD-MM-YYYY) and offered
+      gender "Other" (refused). Now an "Add student" button on the directory opens a fixed form.
 
 ---
 

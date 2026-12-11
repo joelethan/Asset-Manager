@@ -4,14 +4,13 @@ import { ImageUpload } from "@/components/common/ImageUpload";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/chat-stream";
 import { Check, Copy, GraduationCap } from "lucide-react";
-import SubmitButton from "@/components/common/SubmitButton";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
 import { studentsApi, type PlacementHistoryEntry } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import React from "react";
+import { Input } from "@/components/ui/input";
 import { StudentStatement } from "../Billing/StudentStatement";
 import { GuardiansPanel } from "./GuardiansPanel";
 import { EditStudentDialog } from "./EditStudentDialog";
@@ -24,7 +23,14 @@ import { SHOW_BILLING } from "@/lib/features";
 import { useProfile } from "@/context/ProfileContext";
 import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
 
+/**
+ * One student's details (the Student Details tab). A student is looked up by Student No or Reg No,
+ * either here or from the directory's view/edit buttons, which set `studentDetails.identity`
+ * with no details yet: this tab then loads them.
+ */
 const ViewStudent: React.FC = () => {
+    const [loadError, setLoadError] = React.useState<string | null>(null);
+    const [search, setSearch] = React.useState("");
     const currentRole = useCurrentRole();
     // Only admins add guardians; only admins and bursars see fees
     const canManage = canManageSchoolSetup(currentRole);
@@ -56,38 +62,45 @@ const ViewStudent: React.FC = () => {
     };
 
     const fetchStudentDetails = async (identity: string) => {
-        setStudentDetails({ identity, details: studentDetails.details, loading: true });
+        setLoadError(null);
+        setStudentDetails({ identity, details: studentDetails.identity === identity ? studentDetails.details : null, loading: true });
         try {
             const response = await studentsApi.studentDetails(schoolId, identity);
-            const data = await response.json();
-            if (data) {
-                setStudentDetails({ identity, details: data, loading: false });
-            } else {
-                setStudentDetails({ identity, details: studentDetails.details, loading: false });
+            if (!response.ok) {
+                setLoadError(await errorMessage(response, "Couldn't load this student."));
+                setStudentDetails({ identity, details: {}, loading: false });
+                return;
             }
-        } catch (err: any) {
-            setStudentDetails({ identity, details: studentDetails.details, loading: false });
+            setStudentDetails({ identity, details: await response.json(), loading: false });
+        } catch {
+            setLoadError("Couldn't load this student. Check your connection and try again.");
+            setStudentDetails({ identity, details: {}, loading: false });
         }
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        await fetchStudentDetails(studentDetails.identity);
-    };
+    const identity = studentDetails.identity;
+    // Opened from the directory (identity set, nothing loaded yet): load that student
+    React.useEffect(() => {
+        if (schoolId && identity && studentDetails.details === null && !studentDetails.loading) void fetchStudentDetails(identity);
+        setSearch(identity ?? "");
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [schoolId, identity, studentDetails.details, studentDetails.loading]);
 
     return (
         <Card className="border-slate-200 w-full">
             <CardContent className="p-6">
                 <div className="flex flex-col items-center justify-center w-full">
-                    <form onSubmit={handleSubmit} className="flex flex-row items-center gap-4 w-full max-w-sm mx-auto">
-                        <Input
-                            value={studentDetails.identity}
-                            onChange={e => setStudentDetails({ ...studentDetails, identity: e.target.value })}
-                            placeholder="Enter Student No or Reg No"
-                            className="w-full"
-                            disabled={studentDetails.loading}
-                        />
-                        <SubmitButton loading={studentDetails.loading} disabled={!studentDetails.identity} />
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (search.trim()) void fetchStudentDetails(search.trim());
+                        }}
+                        className="flex w-full max-w-sm flex-row items-center gap-2"
+                    >
+                        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Student No or Reg No" disabled={studentDetails.loading} />
+                        <Button type="submit" disabled={studentDetails.loading || !search.trim()}>
+                            {studentDetails.loading ? "Looking up…" : "Look up"}
+                        </Button>
                     </form>
                     {studentDetails.loading && !studentDetails.details && (
                         <div className="mt-8 w-full flex flex-col items-center justify-center min-h-[200px] text-center">
@@ -101,8 +114,17 @@ const ViewStudent: React.FC = () => {
                     {(!studentDetails.details || Object.keys(studentDetails.details).length === 0) && !studentDetails.loading && (
                         <div className="mt-8 w-full flex flex-col items-center justify-center min-h-[200px] text-center">
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 text-slate-300 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12c0 4.97-4.03-9-9-9s-9-4.03-9-9 4.03-9 9-9 9 4.03 9 9z" /></svg>
-                            <h3 className="text-lg font-semibold text-slate-900">No student data</h3>
-                            <p className="text-slate-500 max-w-sm mt-2">Search for a student by entering their Student No or Reg No above.</p>
+                            {identity ? (
+                                <>
+                                    <h3 className="text-lg font-semibold text-slate-900">Couldn't find {identity}</h3>
+                                    <p className="text-slate-500 max-w-sm mt-2">{loadError ?? "No student has this Student No or Reg No."}</p>
+                                </>
+                            ) : (
+                                <>
+                                    <h3 className="text-lg font-semibold text-slate-900">Look up a student</h3>
+                                    <p className="text-slate-500 max-w-sm mt-2">Enter their Student No or Reg No above, or open one from the Student Directory.</p>
+                                </>
+                            )}
                         </div>
                     )}
                     {studentDetails.details && Object.keys(studentDetails.details).length > 0 && (
@@ -175,7 +197,7 @@ const ViewStudent: React.FC = () => {
                                     studentName={`${studentDetails.details.first_name ?? ""} ${studentDetails.details.last_name ?? ""}`.trim()}
                                     guardians={studentDetails.details.guardians ?? []}
                                     canManage={canManage}
-                                    onChanged={() => fetchStudentDetails(studentDetails.identity)}
+                                    onChanged={() => fetchStudentDetails(identity)}
                                 />
                             </div>
                         </div>
@@ -191,7 +213,10 @@ const ViewStudent: React.FC = () => {
                 <EditStudentDialog
                     student={studentDetails.details}
                     onClose={() => setEditing(false)}
-                    onSaved={() => fetchStudentDetails(studentDetails.details.student_no || studentDetails.identity)}
+                    onSaved={async (studentNo) => {
+                        // Reload by the (possibly new) Student No
+                        await fetchStudentDetails(studentNo || identity);
+                    }}
                 />
             )}
             {leaving && studentDetails.details?.current_enrollment?.status === "active" && (
@@ -201,7 +226,7 @@ const ViewStudent: React.FC = () => {
                     className={studentDetails.details.current_enrollment.classroom_definition.name}
                     joinedOn={studentDetails.details.current_enrollment.start_date}
                     onClose={() => setLeaving(false)}
-                    onDone={() => fetchStudentDetails(studentDetails.identity)}
+                    onDone={() => fetchStudentDetails(identity)}
                 />
             )}
             {placing && studentDetails.details?.current_enrollment && (
@@ -213,7 +238,7 @@ const ViewStudent: React.FC = () => {
                     years={(structure?.years ?? []) as any}
                     classes={(structure?.definitionsOptions ?? []) as any}
                     onClose={() => setPlacing(null)}
-                    onDone={() => fetchStudentDetails(studentDetails.identity)}
+                    onDone={() => fetchStudentDetails(identity)}
                 />
             )}
         </Card>

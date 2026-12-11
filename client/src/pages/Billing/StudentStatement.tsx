@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { fmtDay } from "@/pages/Students/shared";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useTenant } from "@/context/TenantContext";
 import { billingApi } from "@/lib/api";
@@ -82,7 +83,7 @@ export function StudentStatement({ studentId }: { studentId: string }) {
               {st.open_invoices.map((i) => (
                 <Link key={i.id} href={`/billing/invoices/${i.id}`}
                   className={`rounded-md border px-3 py-1.5 hover:bg-slate-50 ${i.is_overdue ? "border-red-200 text-red-700" : ""}`}>
-                  {i.invoice_number}: {formatMoney(i.balance, cur)} due {new Date(i.due_date).toLocaleDateString()}
+                  {i.invoice_number}: {formatMoney(i.balance, cur)} due {fmtDay(i.due_date)}
                   {i.is_overdue && " (overdue)"}
                 </Link>
               ))}
@@ -103,7 +104,7 @@ export function StudentStatement({ studentId }: { studentId: string }) {
               <TableBody>
                 {st.entries.map((e, i) => (
                   <TableRow key={`${e.type}-${e.payment_id ?? e.invoice_id}-${i}`}>
-                    <TableCell className="whitespace-nowrap">{new Date(e.date).toLocaleDateString()}</TableCell>
+                    <TableCell className="whitespace-nowrap">{fmtDay(e.date)}</TableCell>
                     <TableCell className="whitespace-nowrap">
                       {e.payment_id ? (
                         <Link href={`/billing/receipts/${e.payment_id}`} className="text-primary hover:underline">{e.reference}</Link>

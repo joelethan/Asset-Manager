@@ -31,7 +31,7 @@ const toApiDate = (ymd: string) => {
 };
 
 /** Correct a student's details. Only changed fields are sent. */
-export function EditStudentDialog({ student, onClose, onSaved }: { student: any; onClose: () => void; onSaved: () => void | Promise<void> }) {
+export function EditStudentDialog({ student, onClose, onSaved }: { student: any; onClose: () => void; onSaved: (studentNo: string) => void | Promise<void> }) {
   const { toast } = useToast();
   const initial: FormValues = {
     firstName: student.first_name ?? "",
@@ -85,7 +85,8 @@ export function EditStudentDialog({ student, onClose, onSaved }: { student: any;
       }
     }
     toast({ title: "Student details saved" });
-    await onSaved();
+    // The (possibly new) student number, so the page can follow it
+    await onSaved(v.studentNo.trim() || initial.studentNo);
     onClose();
   });
 

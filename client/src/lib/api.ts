@@ -124,7 +124,7 @@ export const schoolsApi = {
   create: (data: unknown) => apiClient.post("/schools", data),
   get: (id: string) => apiClient.get(`/schools/${id}`),
   /** logoUrl: an image uploaded through Atom, or "" to remove it */
-  update: (id: string, data: { logoUrl?: string }) => apiClient.patch(`/schools/${id}`, data),
+  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string }) => apiClient.patch(`/schools/${id}`, data),
 };
 
 // Term Templates endpoints
@@ -275,6 +275,9 @@ export const guardiansApi = {
   update: (guardianId: string, data: unknown) => apiClient.patch(`/guardians/${guardianId}`, data),
   removeFromStudent: (studentId: string, guardianId: string) =>
     apiClient.delete(`/guardians/${studentId}/guardians/${guardianId}`),
+  /** How a guardian is related to this student (per student) */
+  updateRelation: (studentId: string, guardianId: string, relation: string) =>
+    apiClient.patch(`/guardians/${studentId}/guardians/${guardianId}/relation`, { relation }),
   setPrimary: (studentId: string, guardianId: string) =>
     apiClient.patch(`/guardians/${studentId}/guardians/${guardianId}/set-primary`),
   sendMessageToStudentGuardians: (studentId: string, data: unknown) =>
