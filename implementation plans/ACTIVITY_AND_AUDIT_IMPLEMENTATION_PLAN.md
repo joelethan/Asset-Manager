@@ -32,6 +32,9 @@ Who uses Atom and when (sign-ins and time on the system), and a record of every 
   **"Atom support"** (not the person's name).
 - **Retention:** audit entries **2 years**; sign-in records (IP, location) **90 days**.
 - Location is shown to city level only; the activity views are super-admin only.
+- **School Admins don't get an activity view for now** (2026-12-09). Considered: their own staff's
+  last seen / time on, failed sign-ins on staff accounts (no IPs), and signing staff out. Left out
+  for now; School Admins have the Audit trail for their school.
 
 ---
 
@@ -60,14 +63,26 @@ Notes (2026-12-08):
   from 8 Dec 2026.
 - Endpoint paths: `GET /platform/activity/users`, `GET /platform/activity/users/:userId/sessions`.
 
-## Phase 2 — Security
+## Phase 2 — Security ✅ (2026-12-08)
 
 - [x] Record failed sign-ins (per account and IP); show them per user
-  - _Done: shipped in PR #53 / #26 (merged 2026-12-09)._
 - [x] Revoke a session (sign someone out) from the activity page
-  - _Done: shipped in PR #53 / #26 (merged 2026-12-09)._
 - [x] Flag unusual sign-ins (new country, many failures)
-  - _Done: shipped in PR #53 / #26 (merged 2026-12-09)._
+
+Notes (2026-12-08):
+- New `LoginAttempt` table (migration `20261208230000_login_attempts`, test DB only so far): email
+  tried, account if any, reason (wrong password / unknown email / inactive), IP, device, location.
+  Kept 90 days. Recording never changes what the person is told.
+- **Location was never captured before** (0 of 102 sign-ins): the code read a header nothing sends.
+  Now read from Vercel's visitor headers (`x-vercel-ip-city` / `x-vercel-ip-country`), city level.
+  Locally there is no location.
+- Flags: 5+ failed sign-ins in 24 h; latest sign-in from a country not seen in the person's last
+  90 days of sign-ins; an IP with 10+ failures in a day. Shown in User activity.
+- Sign out one session, or everywhere (`POST /platform/activity/sessions/:id/revoke`,
+  `POST /platform/activity/users/:id/revoke-all`); recorded in the audit trail.
+- Verified end to end on the test DB: 5 wrong passwords + 1 unknown email recorded with
+  "Gulu, UG"; both flags shown; sign-outs worked and were audited. Test failures and sessions
+  removed afterwards; the 2 audit entries stay (append-only).
 
 ## Phase 3 — Audit trail: record every task ✅ (2026-12-08)
 

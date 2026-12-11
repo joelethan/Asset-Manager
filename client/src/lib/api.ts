@@ -649,11 +649,29 @@ export interface ActivityUser {
   onNow: boolean;
   sessions30d: number;
   activeSeconds30d: number;
+  failedSignIns30d: number;
+  /** Unusual signs: many failed sign-ins in a day, or a sign-in from a new country */
+  flags: ({ kind: "FAILED_SIGN_INS"; count: number } | { kind: "NEW_COUNTRY"; country: string })[];
+}
+export type FailedReason = "BAD_PASSWORD" | "UNKNOWN_EMAIL" | "INACTIVE";
+export interface FailedSignIn {
+  at: string;
+  email?: string;
+  userId?: string | null;
+  reason: FailedReason;
+  device: string;
+  location: string | null;
+  ipAddress: string | null;
+  /** 10+ failures from this IP in a day */
+  busyIp?: boolean;
 }
 export type SessionStatus = "ON_NOW" | "IDLE" | "SIGNED_OUT" | "PASSWORD_CHANGED" | "REVOKED" | "ENDED" | "TIMED_OUT";
 export interface ActivitySessions {
   user: { id: string; name: string; email: string };
+  failures: FailedSignIn[];
   sessions: {
+    /** First sign-in from this country for this person */
+    newCountry: boolean;
     id: string;
     signedInAt: string;
     lastActiveAt: string | null;
@@ -669,6 +687,11 @@ export interface ActivitySessions {
 export const activityApi = {
   users: () => apiClient.get("/platform/activity/users"),
   sessions: (userId: string) => apiClient.get(`/platform/activity/users/${userId}/sessions`),
+  failures: () => apiClient.get("/platform/activity/failures"),
+  /** Sign one session out (it stops working at once) */
+  revoke: (sessionId: string) => apiClient.post(`/platform/activity/sessions/${sessionId}/revoke`),
+  /** Sign a person out everywhere */
+  revokeAll: (userId: string) => apiClient.post(`/platform/activity/users/${userId}/revoke-all`),
 };
 
 // Audit trail
