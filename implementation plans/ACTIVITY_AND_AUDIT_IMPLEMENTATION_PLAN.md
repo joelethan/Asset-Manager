@@ -1,6 +1,6 @@
 # Activity and Audit Trail Implementation Plan
 
-> **Progress: 85%** · 17 of 20 tasks done · auto-updated by `npm run plans:progress`
+> **Progress: 100%** · 20 of 20 tasks done · auto-updated by `npm run plans:progress`
 
 Who uses Atom and when (sign-ins and time on the system), and a record of every task each user performs.
 
@@ -62,9 +62,12 @@ Notes (2026-12-08):
 
 ## Phase 2 — Security
 
-- [ ] Record failed sign-ins (per account and IP); show them per user
-- [ ] Revoke a session (sign someone out) from the activity page
-- [ ] Flag unusual sign-ins (new country, many failures)
+- [x] Record failed sign-ins (per account and IP); show them per user
+  - _Done: shipped in PR #53 / #26 (merged 2026-12-09)._
+- [x] Revoke a session (sign someone out) from the activity page
+  - _Done: shipped in PR #53 / #26 (merged 2026-12-09)._
+- [x] Flag unusual sign-ins (new country, many failures)
+  - _Done: shipped in PR #53 / #26 (merged 2026-12-09)._
 
 ## Phase 3 — Audit trail: record every task ✅ (2026-12-08)
 
