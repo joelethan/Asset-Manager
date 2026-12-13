@@ -1,6 +1,6 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProfileProvider, useProfile } from "@/context/ProfileContext";
-import { TenantProvider } from "@/context/TenantContext";
+import { TenantProvider, useBillingEnabled } from "@/context/TenantContext";
 import VerifyEmail from "@/pages/VerifyEmail";
 import AcademicStructure from "@/pages/AcademicStructure";
 import Classes from "@/pages/Classes";
@@ -23,7 +23,6 @@ import { getFallbackRoute } from "./lib/route-fallback";
 import { queryClient } from "./lib/queryClient";
 import ComingSoon from "./pages/ComingSoon";
 import FeeSetup from "./pages/Billing/FeeSetup";
-import { SHOW_BILLING } from "./lib/features";
 import InvoiceDetail from "./pages/Billing/InvoiceDetail";
 import Invoices from "./pages/Billing/Invoices";
 import BillingOverview from "./pages/Billing/BillingOverview";
@@ -41,6 +40,7 @@ import StaffChat from "./pages/StaffChat";
 import AuditTrailPage from "./pages/AuditTrailPage";
 import ResultsManagement from "./pages/ResultsManagement";
 import SystemUsers from "./pages/SystemUsers";
+import Signups from "./pages/Support/Signups";
 
 function RootRedirect() {
   const { isAuthenticated, initialized, profile } = useProfile();
@@ -72,6 +72,7 @@ function CatchAllRedirect() {
 
 function AppRouter() {
   const { isAuthenticated, profile } = useProfile();
+  const SHOW_BILLING = useBillingEnabled();
   const hasMemberships = !!profile?.memberships?.length;
 
   return (
@@ -117,6 +118,7 @@ function AppRouter() {
             <Route path="/subjects" component={Subjects} />
             <Route path="/guardians" component={Guardians} />
             <Route path="/system-users" component={SystemUsers} />
+            <Route path="/support/signups" component={Signups} />
             <Route path="/deleted-accounts" component={DeletedAccounts} />
             <Route path="/platform/subscriptions" component={PlatformSubscriptions} />
             <Route path="/platform/activity" component={PlatformActivity} />

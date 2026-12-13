@@ -5,10 +5,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { subscriptionApi } from "@/lib/api";
+import { schoolsApi, subscriptionApi } from "@/lib/api";
+import { useProfile } from "@/context/ProfileContext";
 import { errorMessage } from "@/lib/chat-stream";
 import { fetchJson } from "@/lib/fetch-json";
 import {
@@ -92,25 +94,26 @@ export default function PlatformSubscriptions() {
                   <th className="px-3 py-2">Plan</th>
                   <th className="px-3 py-2">Ends</th>
                   <th className="px-3 py-2">Read-only from</th>
+                  <th className="px-3 py-2">Billing</th>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
               <tbody>
                 {list.isLoading ? (
                   <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
+                    <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
                       <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                     </td>
                   </tr>
                 ) : list.isError ? (
                   <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-red-600">
+                    <td colSpan={7} className="px-3 py-8 text-center text-red-600">
                       Couldn't load subscriptions. {(list.error as Error).message}
                     </td>
                   </tr>
                 ) : !list.data?.items.length ? (
                   <tr>
-                    <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
+                    <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
                       No schools match.
                     </td>
                   </tr>
@@ -132,6 +135,9 @@ export default function PlatformSubscriptions() {
                         {r.days_left > 0 && <span className="text-xs text-slate-500"> ({r.days_left} days)</span>}
                       </td>
                       <td className="px-3 py-2">{fmtDate(r.grace_ends_at)}</td>
+                      <td className="px-3 py-2">
+                        <BillingToggle school={r.school} />
+                      </td>
                       <td className="px-3 py-2 text-right">
                         <Button
                           size="sm"
@@ -159,6 +165,38 @@ export default function PlatformSubscriptions() {
       <RecordPaymentDialog row={paying} onClose={() => setPaying(null)} />
       <ChangePlanDialog row={changing} onClose={() => setChanging(null)} />
     </AppLayout>
+  );
+}
+
+/** Support switches a school's billing (fees, invoices, payments) on or off. */
+function BillingToggle({ school }: { school: PlatformSubscriptionRow["school"] }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { refreshProfile } = useProfile();
+  const [saving, setSaving] = useState(false);
+  const enabled = school.billing_enabled !== false;
+
+  const toggle = async (next: boolean) => {
+    setSaving(true);
+    try {
+      const res = await schoolsApi.setBillingEnabled(school.id, next);
+      if (!res.ok) throw new Error(await errorMessage(res, "Couldn't change billing."));
+      toast({ title: `Billing ${next ? "switched on" : "switched off"} for ${school.name}` });
+      await queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      // Support's own school switcher carries each school's billing setting
+      await refreshProfile();
+    } catch (e) {
+      toast({ variant: "destructive", title: "Couldn't change billing", description: (e as Error).message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      <Switch checked={enabled} disabled={saving} onCheckedChange={toggle} aria-label={`Billing for ${school.name}`} />
+      <span className="text-xs text-slate-500">{enabled ? "On" : "Off"}</span>
+    </div>
   );
 }
 

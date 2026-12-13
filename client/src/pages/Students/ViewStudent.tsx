@@ -6,7 +6,7 @@ import { errorMessage } from "@/lib/chat-stream";
 import { Check, Copy, GraduationCap } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useStructure } from "@/context/StructureContext";
-import { useTenant } from "@/context/TenantContext";
+import { useBillingEnabled, useTenant } from "@/context/TenantContext";
 import { studentsApi, type PlacementHistoryEntry } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import React from "react";
@@ -19,7 +19,6 @@ import { takeStudentEditRequest } from "@/lib/student-edit-request";
 import { Button } from "@/components/ui/button";
 import { ArrowUpRight, LogOut, Pencil, Repeat } from "lucide-react";
 import { LeaveDialog } from "./LeaveDialog";
-import { SHOW_BILLING } from "@/lib/features";
 import { useProfile } from "@/context/ProfileContext";
 import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
 
@@ -36,6 +35,7 @@ const ViewStudent: React.FC = () => {
     const canManage = canManageSchoolSetup(currentRole);
     const canSeeFees = canAccessRoute(currentRole, "/billing");
     const { selectedTenant } = useTenant();
+    const SHOW_BILLING = useBillingEnabled();
     const schoolId = selectedTenant?.id as string;
     const { studentDetails, setStudentDetails, structure } = useStructure();
     const { toast } = useToast();

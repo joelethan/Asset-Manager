@@ -12,6 +12,8 @@ interface Profile {
     role: string;
     schoolRole?: string;
     institutionType?: string;
+    /** Billing (school fees) is on for this school; set by Atom support */
+    billingEnabled?: boolean;
   }>;
   [key: string]: any;
 }
@@ -23,6 +25,8 @@ interface ProfileContextType {
   setIsAuthenticated: (val: boolean) => void;
   initialized: boolean;
   logout: () => void;
+  /** Reload the profile (memberships and their school settings) from the server */
+  refreshProfile: () => Promise<void>;
 }
 
 const ProfileContext = createContext<ProfileContextType | undefined>(undefined);
@@ -66,6 +70,13 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const refreshProfile = async () => {
+    try {
+      const res = await authApi.profile();
+      if (res.ok) setProfile(await res.json());
+    } catch {}
+  };
+
   const logout = () => {
     setProfile(null);
     setIsAuthenticated(false);
@@ -75,7 +86,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <ProfileContext.Provider value={{ profile, setProfile, isAuthenticated, setIsAuthenticated, initialized, logout }}>
+    <ProfileContext.Provider value={{ profile, setProfile, isAuthenticated, setIsAuthenticated, initialized, logout, refreshProfile }}>
       {children}
     </ProfileContext.Provider>
   );

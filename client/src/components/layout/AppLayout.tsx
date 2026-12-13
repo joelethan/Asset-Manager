@@ -1,6 +1,6 @@
 import { useCurrentRole } from "@/context/TenantContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { isBillingPath, SHOW_BILLING } from "@/lib/features";
+import { billingEnabledFor, isBillingPath } from "@/lib/features";
 import { canAccessRoute, roleLabel } from "@/lib/roles";
 import {
   Breadcrumb,
@@ -52,6 +52,7 @@ import {
   Settings,
   User as UserIcon,
   UserPlus,
+  UserCheck,
   Users,
   PieChart,
   Receipt,
@@ -100,6 +101,7 @@ const allNavigation = [
   { name: "Fee Setup", href: "/billing/setup", icon: Wallet },
   // { name: "Report Cards", href: "/report-cards", icon: FileText },
   { name: "System Users", href: "/system-users", icon: Users },
+  { name: "Sign-ups", href: "/support/signups", icon: UserCheck },
   { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
   { name: "Subscriptions", href: "/platform/subscriptions", icon: CreditCard },
   { name: "User activity", href: "/platform/activity", icon: Activity },
@@ -111,8 +113,6 @@ const allNavigation = [
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
 
-// Billing entries are dropped entirely when VITE_SHOW_BILLING=false.
-const navigation = SHOW_BILLING ? allNavigation : allNavigation.filter((item) => !isBillingPath(item.href));
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -128,6 +128,10 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
   const [location] = useLocation();
   const { tenants, selectedTenant, setSelectedTenant } = useTenant();
   const { isAuthenticated, profile, logout } = useProfile();
+  // Billing entries are dropped entirely for schools without billing
+  const navigation = billingEnabledFor(selectedTenant)
+    ? allNavigation
+    : allNavigation.filter((item) => !isBillingPath(item.href));
   const currentRole = useCurrentRole();
   const hasMemberships = !!profile?.memberships?.length;
   const [isLoggingOut, setIsLoggingOut] = useState(false);

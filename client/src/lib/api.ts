@@ -125,6 +125,8 @@ export const schoolsApi = {
   get: (id: string) => apiClient.get(`/schools/${id}`),
   /** logoUrl: an image uploaded through Atom, or "" to remove it */
   update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string }) => apiClient.patch(`/schools/${id}`, data),
+  /** Support (SUPER_ADMIN) only: switch a school's billing module on or off */
+  setBillingEnabled: (id: string, billingEnabled: boolean) => apiClient.patch(`/schools/${id}`, { billingEnabled }),
 };
 
 // Term Templates endpoints
@@ -692,6 +694,27 @@ export const activityApi = {
   revoke: (sessionId: string) => apiClient.post(`/platform/activity/sessions/${sessionId}/revoke`),
   /** Sign a person out everywhere */
   revokeAll: (userId: string) => apiClient.post(`/platform/activity/users/${userId}/revoke-all`),
+};
+
+// Sign-up approval (support only): self-registered accounts can't create a school until approved
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+export interface Signup {
+  id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  phone: string | null;
+  email_verified: boolean;
+  created_at: string;
+  approval_status: ApprovalStatus;
+  approval_decided_at: string | null;
+  approval_decided_by: string | null;
+  approval_reason: string | null;
+}
+export const signupsApi = {
+  list: (status: ApprovalStatus) => apiClient.get(`/support/signups?status=${status}`),
+  decide: (id: string, decision: "APPROVE" | "REJECT", reason?: string) =>
+    apiClient.patch(`/support/signups/${id}`, { decision, ...(reason ? { reason } : {}) }),
 };
 
 // Audit trail

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef } from "r
 import { useProfile } from "@/context/ProfileContext";
 import { queryClient } from "@/lib/queryClient";
 import { setActingSchoolId } from "@/lib/acting-school";
+import { billingEnabledFor } from "@/lib/features";
 
 interface Tenant {
   id: string;
@@ -9,6 +10,8 @@ interface Tenant {
   institutionType?: string;
   /** The person's role at this school: TEACHER, BURSAR or SCHOOL_ADMIN */
   role?: string;
+  /** Billing (school fees) is on for this school; set by Atom support */
+  billingEnabled?: boolean;
 }
 
 interface TenantContextType {
@@ -32,10 +35,24 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         name: m.schoolName,
         institutionType: m.institutionType,
         role: m.schoolRole,
+        billingEnabled: m.billingEnabled,
       }));
       setTenants(derivedTenants);
       if (derivedTenants.length > 0 && !selectedTenant) {
         setSelectedTenant(derivedTenants[0]);
+      } else if (selectedTenant) {
+        // Keep the selected school's details current when the profile reloads (e.g. support
+        // switched its billing on or off)
+        const fresh = derivedTenants.find((t) => t.id === selectedTenant.id);
+        if (
+          fresh &&
+          (fresh.billingEnabled !== selectedTenant.billingEnabled ||
+            fresh.name !== selectedTenant.name ||
+            fresh.institutionType !== selectedTenant.institutionType ||
+            fresh.role !== selectedTenant.role)
+        ) {
+          setSelectedTenant(fresh);
+        }
       }
     } else {
       // Clear tenant data on logout (when profile is null)
@@ -79,4 +96,10 @@ export function useCurrentRole(): string | undefined {
   if (!profile) return undefined;
   if (profile.role === "SUPER_ADMIN") return "SUPER_ADMIN";
   return selectedTenant?.role ?? profile.role;
+}
+
+/** Whether the selected school has billing (school fees) switched on. */
+export function useBillingEnabled(): boolean {
+  const { selectedTenant } = useTenant();
+  return billingEnabledFor(selectedTenant);
 }

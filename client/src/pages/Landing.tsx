@@ -22,7 +22,6 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SHOW_BILLING } from "@/lib/features";
 import { SUPPORT_EMAIL } from "@/lib/subscription";
 
 /** Brand green from the logo */
@@ -37,7 +36,7 @@ const FEATURES = [
   {
     icon: FileSpreadsheet,
     title: "Bring your students in fast",
-    text: "Fill in our spreadsheet and upload the whole school at once. Any row with a problem is listed so you can fix it.",
+    text: "Fill in our spreadsheet and upload the whole school /class at once. Any row with a problem is listed so you can fix it.",
   },
   {
     icon: UserPlus,
@@ -64,25 +63,21 @@ const FEATURES = [
     title: "Report cards in minutes",
     text: "Print report cards for a whole class at once, with your school's logo and motto. Marks are entered once, so nothing is copied by hand.",
   },
-  ...(SHOW_BILLING
-    ? [
-        {
-          icon: Receipt,
-          title: "Fees & receipts",
-          text: "Set fee structures, issue invoices, record payments and hand parents a proper receipt.",
-        },
-      ]
-    : []),
+  {
+    icon: Receipt,
+    title: "Fees & receipts",
+    text: "Set fee structures, issue invoices, record payments and hand parents a proper receipt.",
+  },
   {
     icon: MessageSquare,
     title: "Messages to parents",
     text: "Email guardians from Atom today, free on every plan. SMS and WhatsApp are on the way.",
   },
-  {
-    icon: ShieldCheck,
-    title: "Staff roles",
-    text: "Admins, bursars and teachers each see what their job needs, and nothing they shouldn't.",
-  },
+  // {
+  //   icon: ShieldCheck,
+  //   title: "Staff roles",
+  //   text: "Admins, bursars and teachers each see what their job needs, and nothing they shouldn't.",
+  // },
 ];
 
 type Billing = "monthly" | "term";
@@ -136,7 +131,7 @@ const INCLUDED = [
   "Teachers enter marks for tests and exams",
   "Grades, positions and comments worked out for you",
   "Report cards for a whole class, printed with your logo",
-  ...(SHOW_BILLING ? ["Fees, invoices and receipts for parents"] : []),
+  "Fees, invoices and receipts for parents",
   "Unlimited staff accounts: admins, bursars and teachers",
   "Unlimited emails to parents, free",
   "A record of who changed what, kept for 2 years",
@@ -267,7 +262,7 @@ export default function Landing() {
               Run your whole school from <span style={{ color: GREEN }}>one place</span>.
             </h1>
             <p className="mt-5 text-lg leading-relaxed text-slate-600">
-              Atom brings students, results, report cards{SHOW_BILLING ? ", fees" : ""} and parent messages together, so
+              Atom brings students, results, report cards, fees and parent messages together, so
               your staff spend less time on paperwork and more time on learners.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -555,12 +550,19 @@ export default function Landing() {
                   Start your free trial
                 </Button>
               </Link>
-              <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Atom for our school")}`}>
-                <Button size="lg" variant="outline" className="border-white/60 bg-transparent text-white hover:bg-white/10 hover:text-white">
+              <Button asChild size="lg" variant="outline" className="border-white/60 bg-transparent text-white hover:bg-white/10 hover:text-white">
+                <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Atom for our school")}`}>
                   <Mail className="mr-2 h-4 w-4" /> Talk to us
-                </Button>
-              </a>
+                </a>
+              </Button>
             </div>
+            {/* For visitors without an email app set up, where the mailto link does nothing */}
+            <p className="mt-4 text-sm text-green-50">
+              Or email us at{" "}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium text-white underline underline-offset-2 select-all">
+                {SUPPORT_EMAIL}
+              </a>
+            </p>
           </div>
         </div>
       </section>
@@ -573,7 +575,7 @@ export default function Landing() {
               <img src="/atom-logo.png" alt="Atom School Management" className="h-10 w-auto" />
             </div>
             <p className="mt-4 max-w-sm text-sm leading-relaxed">
-              School management for Ugandan schools: students, results, report cards{SHOW_BILLING ? ", fees" : ""} and parent
+              School management for Ugandan schools: students, results, report cards, fees and parent
               messages in one place, with Ask Atom to help along the way.
             </p>
             <a href={`mailto:${SUPPORT_EMAIL}`} className="mt-4 inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white">
