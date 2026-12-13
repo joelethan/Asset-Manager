@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { signupsApi, type ApprovalStatus, type Signup } from "@/lib/api";
 import { fetchJson, REFRESH_ON_OPEN } from "@/lib/fetch-json";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 
 const fmt = (d: string) =>
@@ -107,12 +107,23 @@ export default function Signups() {
               <TabsTrigger value="REJECTED">Rejected</TabsTrigger>
             </TabsList>
           </Tabs>
-          <Input
-            placeholder="Search name, email or phone"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            className="sm:max-w-xs"
-          />
+          <div className="flex items-center gap-2">
+            <Input
+              placeholder="Search name, email or phone"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="sm:w-72"
+            />
+            <Button
+              variant="outline"
+              onClick={() => signups.refetch()}
+              disabled={signups.isFetching}
+              title="Load the latest sign-ups"
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${signups.isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+          </div>
         </div>
 
         <Card>
