@@ -72,7 +72,7 @@ export type PlanChangeQuote = { from: string | null; to: string; currency: strin
 export const SUPPORT_EMAIL = "info.atomsoftware@gmail.com";
 
 export interface PlatformSubscriptionRow extends SchoolSubscription {
-  school: { id: string; name: string; code: string | null };
+  school: { id: string; name: string; code: string | null; billing_enabled?: boolean };
   plan_name: string | null;
 }
 

@@ -1,10 +1,10 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useTenant } from "@/context/TenantContext";
+import { useBillingEnabled, useTenant } from "@/context/TenantContext";
 import { billingApi, dashboardApi } from "@/lib/api";
 import { getDashboardQueryOptions } from "@/lib/dashboard-query";
-import { isBillingPath, SHOW_BILLING } from "@/lib/features";
+import { isBillingPath } from "@/lib/features";
 import { formatMoney } from "@/lib/money";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -79,6 +79,7 @@ const monthLabel = (k: string) =>
 
 export default function Dashboard() {
   const { selectedTenant } = useTenant();
+  const SHOW_BILLING = useBillingEnabled();
   const schoolId = selectedTenant?.id as string;
   const academicYears = useAcademicYears(schoolId);
 

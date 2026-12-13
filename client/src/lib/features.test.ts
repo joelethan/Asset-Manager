@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isBillingPath, parseFlag } from "./features";
+import { billingEnabledFor, isBillingPath } from "./features";
 
-describe("parseFlag", () => {
-  it("is off only for explicit false-like values", () => {
-    for (const v of ["false", "FALSE", " false ", "0", "no", "off"]) assert.equal(parseFlag(v, true), false, v);
-    for (const v of ["true", "1", "yes"]) assert.equal(parseFlag(v, true), true, v);
+describe("billingEnabledFor", () => {
+  it("is off only when the school has billing switched off", () => {
+    assert.equal(billingEnabledFor({ billingEnabled: false }), false);
+    assert.equal(billingEnabledFor({ billingEnabled: true }), true);
   });
-  it("falls back to the default when unset or blank", () => {
-    assert.equal(parseFlag(undefined, true), true);
-    assert.equal(parseFlag("", true), true);
+  it("counts an unknown setting or no school as on (the server default)", () => {
+    assert.equal(billingEnabledFor({}), true);
+    assert.equal(billingEnabledFor(null), true);
+    assert.equal(billingEnabledFor(undefined), true);
   });
 });
 

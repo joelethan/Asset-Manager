@@ -10,6 +10,16 @@ export const registerUserSchema = z.object({
 
 export type RegisterUserRequest = z.infer<typeof registerUserSchema>;
 
+/** The sign-up form: the API fields plus a confirm-password check (not sent to the API). */
+export const registerFormSchema = registerUserSchema
+  .extend({ confirmPassword: z.string() })
+  .refine((v) => v.password === v.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+export type RegisterFormValues = z.infer<typeof registerFormSchema>;
+
 export const loginUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),

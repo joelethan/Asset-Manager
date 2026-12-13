@@ -23,7 +23,6 @@ import { z } from "zod";
 const createSchoolFormSchema = z.object({
   code: z.string().min(1),
   name: z.string().min(1),
-  domain: z.string().min(1),
   email: z.string().email(),
   phone: z.string().min(7),
   address: z.string().optional(),
@@ -33,6 +32,22 @@ const createSchoolFormSchema = z.object({
   institutionType: z.enum(["PRIMARY_SCHOOL", "SECONDARY_SCHOOL", "UNIVERSITY"]).optional(),
 });
 
+/** Preview of the domain the server makes from the name (keep in step with school-domain.ts in the API). */
+function slugifySchoolName(name: string): string {
+  if (!name.trim()) return "";
+  const slug = name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50)
+    .replace(/-+$/, "");
+  return slug.length >= 3 ? slug : `school${slug ? `-${slug}` : ""}`;
+}
+
 export default function CreateSchool() {
   const { toast } = useToast();
   type FormSchema = z.infer<typeof createSchoolFormSchema>;
@@ -41,7 +56,6 @@ export default function CreateSchool() {
     defaultValues: {
       code: "",
       name: "",
-      domain: "",
       email: "",
       phone: "",
       address: "",
@@ -52,7 +66,19 @@ export default function CreateSchool() {
     },
   });
   const [, navigate] = useLocation();
-  const { setProfile, profile } = useProfile();
+  const { setProfile, profile, refreshProfile } = useProfile();
+  // Self-registered accounts wait for Atom support's approval before they can create a school
+  const approvalStatus: string | undefined = profile?.approvalStatus;
+  const notApproved = approvalStatus === "PENDING" || approvalStatus === "REJECTED";
+  const [checkingApproval, setCheckingApproval] = useState(false);
+  const checkApproval = async () => {
+    setCheckingApproval(true);
+    try {
+      await refreshProfile();
+    } finally {
+      setCheckingApproval(false);
+    }
+  };
   const { setSelectedTenant } = useTenant();
   const [isResending, setIsResending] = useState(false);
   const [serverErrors, setServerErrors] = useState<string[]>([]);
@@ -192,6 +218,32 @@ export default function CreateSchool() {
               </Alert>
             )}
 
+            {approvalStatus === "PENDING" && (
+              <Alert className="mb-4 border-amber-300 bg-amber-50 text-amber-900">
+                <AlertTitle>Your account is awaiting approval</AlertTitle>
+                <AlertDescription>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      Atom support reviews every new sign-up before a school can be created. We'll email you as soon as
+                      you're approved, usually within one working day. You can fill in the form meanwhile.
+                    </div>
+                    <Button variant="outline" size="sm" onClick={checkApproval} disabled={checkingApproval}>
+                      {checkingApproval ? <Loader2 className="h-4 w-4 animate-spin" /> : "Check again"}
+                    </Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+            {approvalStatus === "REJECTED" && (
+              <Alert variant="destructive" className="mb-4">
+                <AlertTitle>Your sign-up wasn't approved</AlertTitle>
+                <AlertDescription>
+                  You can't create a school with this account. We've emailed you the details. If you think this is a
+                  mistake, contact Atom support.
+                </AlertDescription>
+              </Alert>
+            )}
+
             <Alert className="mb-4">
               <AlertTitle>Note:</AlertTitle>
               <AlertDescription>
@@ -209,8 +261,15 @@ export default function CreateSchool() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="domain">Domain</Label>
-                  <Input id="domain" placeholder="e.g. atom-high-school" {...form.register("domain")} className="focus-visible:ring-primary font-mono text-sm" />
-                  {form.formState.errors.domain && <p className="text-sm text-red-500">{form.formState.errors.domain.message}</p>}
+                  <Input
+                    id="domain"
+                    readOnly
+                    tabIndex={-1}
+                    value={slugifySchoolName(form.watch("name") ?? "")}
+                    placeholder="Made from the school name"
+                    className="bg-muted font-mono text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">Made from the school name. A number is added if it's already taken.</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="name">School Name</Label>
@@ -274,7 +333,7 @@ export default function CreateSchool() {
                 />
               )}
 
-              <Button type="submit" disabled={form.formState.isSubmitting || profile?.emailVerified === false || !termsReady || legalDocs.isLoading} className="w-full gap-2">
+              <Button type="submit" disabled={form.formState.isSubmitting || profile?.emailVerified === false || notApproved || !termsReady || legalDocs.isLoading} className="w-full gap-2">
                 {form.formState.isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 {form.formState.isSubmitting ? "Creating..." : "Create School"}
               </Button>

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { registerUserSchema, type RegisterUserRequest } from "@/lib/schemas";
+import { registerFormSchema, type RegisterFormValues } from "@/lib/schemas";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { authApi } from "@/lib/api";
@@ -31,18 +31,19 @@ export default function Register() {
   // Self-registered admins accept the user-level terms here; the school's come on Create School
   const userTerms = useUserLegalDocuments();
   const [acceptsTerms, setAcceptsTerms] = useState(false);
-  const form = useForm<RegisterUserRequest>({
-    resolver: zodResolver(registerUserSchema),
+  const form = useForm<RegisterFormValues>({
+    resolver: zodResolver(registerFormSchema),
     defaultValues: {
       email: "",
       password: "",
+      confirmPassword: "",
       firstName: "",
       lastName: "",
       phone: "",
     },
   });
 
-  async function onSubmit(values: RegisterUserRequest) {
+  async function onSubmit({ confirmPassword: _confirm, ...values }: RegisterFormValues) {
     setIsLoading(true);
     setServerErrors([]);
     try {
@@ -221,7 +222,21 @@ export default function Register() {
                     <FormItem>
                       <FormLabel>Password</FormLabel>
                       <FormControl>
-                        <Input type="password" placeholder="********" {...field} />
+                        <Input type="password" autoComplete="new-password" placeholder="********" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="confirmPassword"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Confirm password</FormLabel>
+                      <FormControl>
+                        <Input type="password" autoComplete="new-password" placeholder="********" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
