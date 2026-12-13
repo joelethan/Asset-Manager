@@ -126,7 +126,7 @@ export default function Signups() {
           </div>
         </div>
 
-        <Card>
+        <Card className="border-slate-200">
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

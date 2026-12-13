@@ -1,7 +1,7 @@
 import { currentYearOf } from "@/lib/academic-years";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, GraduationCap, Repeat, TrendingUp, Undo2, XCircle } from "lucide-react";
+import { RefreshCw, AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, GraduationCap, Repeat, TrendingUp, Undo2, XCircle } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Button } from "@/components/ui/button";
@@ -22,9 +22,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
-import { useToast } from "@/hooks/use-toast";
+import { useTask } from "@/lib/pending-tasks";
 import { promotionsApi, type PromotionDecision, type PromotionOverview, type PromotionPreview, type PromotionResult } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
+import { useSessionState } from "@/hooks/use-session-state";
 
 const ymd = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
 const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -37,7 +38,6 @@ export default function Promotions() {
   const { selectedTenant } = useTenant();
   const schoolId = selectedTenant?.id;
   const { structure, structureSchoolId, fetchStructure } = useStructure();
-  const { toast } = useToast();
   const queryClient = useQueryClient();
 
   // Load this school's years and classes (also after switching school)
@@ -56,17 +56,23 @@ export default function Promotions() {
 
   // The current academic year: the one the school marked Active, else the one running today, else the latest
   const currentYearId = useMemo(() => currentYearOf(years)?.id ?? "", [years]);
-  const [fromYearId, setFromYearId] = useState("");
+  // Year and class are remembered for this browser tab, so coming back lands on the same class
+  const [fromYearId, setFromYearId] = useSessionState(`atom:promotions:year:${schoolId}`, "");
   // Pre-select it, and again whenever the chosen year isn't one of this school's (e.g. after switching school)
   useEffect(() => {
     if (currentYearId && !years.some((y) => y.id === fromYearId)) setFromYearId(currentYearId);
   }, [currentYearId, years, fromYearId]);
-  const [classId, setClassId] = useState("");
+  const [classId, setClassId] = useSessionState(`atom:promotions:class:${schoolId}`, "");
+  // A remembered class that has since been deleted: back to the overview
+  useEffect(() => {
+    if (classId && classes.length && !classes.some((c) => c.id === classId)) setClassId("");
+  }, [classId, classes, setClassId]);
 
   // Year-end progress for every class (shown until a class is chosen)
-  const { data: overview, isFetching: loadingOverview } = useQuery({
+  const { data: overview, isFetching: loadingOverview, refetch: refetchOverview } = useQuery({
     queryKey: ["promotion-overview", fromYearId],
     enabled: !!fromYearId,
+    staleTime: 0, // reload from the server each time this year is shown
     queryFn: async (): Promise<PromotionOverview> => {
       const res = await promotionsApi.overview(fromYearId);
       if (!res.ok) throw new Error(await errorMessage(res, "Couldn't load the classes."));
@@ -77,9 +83,10 @@ export default function Promotions() {
   /** Students averaging below this are flagged as possible repeaters (the admin decides) */
   const [passMark, setPassMark] = useState(50);
 
-  const { data: preview, isFetching } = useQuery({
+  const { data: preview, isFetching, refetch: refetchPreview } = useQuery({
     queryKey: ["promotion-preview", fromYearId, classId],
     enabled: !!fromYearId && !!classId,
+    staleTime: 0, // reload from the server each time this class is shown
     queryFn: async (): Promise<PromotionPreview> => {
       const res = await promotionsApi.preview(fromYearId, classId);
       if (!res.ok) throw new Error(await errorMessage(res, "Couldn't load the class."));
@@ -93,14 +100,22 @@ export default function Promotions() {
   const [toYearId, setToYearId] = useState("");
   const [date, setDate] = useState("");
   const [choices, setChoices] = useState<Record<string, PromotionDecision["action"]>>({});
+  /** Promote into a class with streams: the stream each student goes into */
+  const [streamOf, setStreamOf] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [results, setResults] = useState<PromotionResult[] | null>(null);
+  // Kept app-wide: leaving the page mid-way and coming back still shows it saving / undoing
+  const applyTask = useTask(`promotions:apply:${schoolId}`);
+  const undoTask = useTask(`promotions:undo:${schoolId}`);
+  const saving = applyTask.busy;
+  // The last apply's results and a one-line summary, kept for this browser tab
+  const [results, setResults] = useSessionState<PromotionResult[] | null>(`atom:promotions:results:${schoolId}`, null);
+  const [notice, setNotice] = useSessionState<{ ok: boolean; text: string } | null>(`atom:promotions:notice:${schoolId}`, null);
 
   // Reset choices whenever a class loads: everyone gets the main action
   useEffect(() => {
     if (!preview) return;
     setChoices(Object.fromEntries(preview.students.map((s) => [s.studentId, mainAction])));
+    setStreamOf(preview.defaultTargetId ? Object.fromEntries(preview.students.map((s) => [s.studentId, preview.defaultTargetId!])) : {});
     const first = preview.targetYears[0];
     setToYearId(first?.id ?? "");
     setDate(completes || !first ? ymd(preview.fromYear.end_date) : startOf(first));
@@ -109,7 +124,23 @@ export default function Promotions() {
   const toYear = preview?.targetYears.find((y) => y.id === toYearId);
   const placedThere = (s: PromotionPreview["students"][number]) => s.placedIn.find((p) => p.yearId === toYearId);
   const movable = preview?.students.filter((s) => !placedThere(s)) ?? [];
-  const decisions = movable.map((s) => ({ studentId: s.studentId, action: choices[s.studentId] ?? mainAction }));
+  /** The next class has streams: each promoted student needs one */
+  const streamTargets = preview?.targets.filter((t) => t.streamName) ?? [];
+  const chooseStreams = !completes && streamTargets.length > 0;
+  const decisions: PromotionDecision[] = movable.map((s) => {
+    const action = choices[s.studentId] ?? mainAction;
+    return action === "PROMOTE" && chooseStreams
+      ? { studentId: s.studentId, action, toDefinitionId: streamOf[s.studentId] }
+      : { studentId: s.studentId, action };
+  });
+  const withoutStream = chooseStreams ? decisions.filter((d) => d.action === "PROMOTE" && !d.toDefinitionId).length : 0;
+  const inStream = (id: string) => decisions.filter((d) => d.action === "PROMOTE" && d.toDefinitionId === id).length;
+  const setAllStreams = (id: string) => setStreamOf(Object.fromEntries(movable.map((s) => [s.studentId, id])));
+  /** Share the promoted students out evenly, in list order */
+  const spreadEvenly = () => {
+    const promoted = movable.filter((s) => (choices[s.studentId] ?? mainAction) === "PROMOTE");
+    setStreamOf((cur) => ({ ...cur, ...Object.fromEntries(promoted.map((s, i) => [s.studentId, streamTargets[i % streamTargets.length].id])) }));
+  };
   const count = (a: PromotionDecision["action"]) => decisions.filter((d) => d.action === a).length;
   const needsYear = decisions.some((d) => d.action !== "COMPLETE");
   const blocker = !preview
@@ -138,53 +169,62 @@ export default function Promotions() {
   const applySuggestion = () =>
     setChoices(Object.fromEntries(movable.map((s) => [s.studentId, belowPass(s) ? ("RETAIN" as const) : mainAction])));
 
-  const apply = async () => {
+  const apply = () => {
     if (!preview) return;
-    setSaving(true);
-    const res = await promotionsApi.apply({
-      fromYearId: preview.fromYear.id,
-      fromDefinitionId: preview.fromClass.id,
-      toYearId: needsYear ? toYearId : undefined,
-      actionDate: new Date(`${date}T00:00:00Z`).toISOString(),
-      decisions,
+    setNotice(null);
+    undoTask.setError(null);
+    return applyTask.run(async () => {
+      try {
+        const res = await promotionsApi.apply({
+          fromYearId: preview.fromYear.id,
+          fromDefinitionId: preview.fromClass.id,
+          toYearId: needsYear ? toYearId : undefined,
+          actionDate: new Date(`${date}T00:00:00Z`).toISOString(),
+          decisions,
+        });
+        setConfirming(false);
+        if (!res.ok) return `Couldn't apply the changes: ${await errorMessage(res, "please try again.")}`;
+        const body: { done: number; failed: number; results: PromotionResult[] } = await res.json();
+        setResults(body.results);
+        setNotice({
+          ok: !body.failed,
+          text: body.failed ? `${body.done} done, ${body.failed} need attention.` : `Done: ${body.done} student${body.done === 1 ? "" : "s"} moved.`,
+        });
+        await queryClient.invalidateQueries({ queryKey: ["promotion-preview"] });
+        await queryClient.invalidateQueries({ queryKey: ["promotion-overview"] });
+      } catch {
+        setConfirming(false);
+        return "Couldn't reach the server. Check your connection and try again.";
+      }
     });
-    setSaving(false);
-    setConfirming(false);
-    if (!res.ok) {
-      toast({ title: "Couldn't apply the changes", description: await errorMessage(res, "Please try again."), variant: "destructive" });
-      return;
-    }
-    const body: { done: number; failed: number; results: PromotionResult[] } = await res.json();
-    setResults(body.results);
-    toast({
-      title: body.failed ? `${body.done} done, ${body.failed} need attention` : `Done: ${body.done} student${body.done === 1 ? "" : "s"} moved`,
-      variant: body.failed ? "destructive" : undefined,
-    });
-    await queryClient.invalidateQueries({ queryKey: ["promotion-preview"] });
-    await queryClient.invalidateQueries({ queryKey: ["promotion-overview"] });
   };
 
-  const [undoing, setUndoing] = useState(false);
+  const undoing = undoTask.busy;
   /** Reverse the moves that succeeded in the last apply */
-  const undo = async () => {
+  const undo = () => {
     const moves = (results ?? []).filter((r) => r.ok && r.fromEnrollmentId).map((r) => ({ fromEnrollmentId: r.fromEnrollmentId!, toEnrollmentId: r.toEnrollmentId }));
     if (!moves.length) return;
-    setUndoing(true);
-    const res = await promotionsApi.undo(moves);
-    setUndoing(false);
-    if (!res.ok) {
-      toast({ title: "Couldn't undo", description: await errorMessage(res, "Please try again."), variant: "destructive" });
-      return;
-    }
-    const body: { undone: number; failed: number; results: { name: string; ok: boolean; message: string }[] } = await res.json();
-    setResults(null);
-    toast({
-      title: body.failed ? `Undid ${body.undone}; ${body.failed} couldn't be undone` : `Undone: ${body.undone} student${body.undone === 1 ? "" : "s"} back in their old class`,
-      description: body.results.filter((r) => !r.ok).map((r) => `${r.name}: ${r.message}`).join(" · ") || undefined,
-      variant: body.failed ? "destructive" : undefined,
+    setNotice(null);
+    applyTask.setError(null);
+    return undoTask.run(async () => {
+      try {
+        const res = await promotionsApi.undo(moves);
+        if (!res.ok) return `Couldn't undo: ${await errorMessage(res, "please try again.")}`;
+        const body: { undone: number; failed: number; results: { name: string; ok: boolean; message: string }[] } = await res.json();
+        setResults(null);
+        const problems = body.results.filter((r) => !r.ok).map((r) => `${r.name}: ${r.message}`).join(" · ");
+        setNotice({
+          ok: !body.failed,
+          text: body.failed
+            ? `Undid ${body.undone}; ${body.failed} couldn't be undone. ${problems}`
+            : `Undone: ${body.undone} student${body.undone === 1 ? "" : "s"} back in their old class.`,
+        });
+        await queryClient.invalidateQueries({ queryKey: ["promotion-preview"] });
+        await queryClient.invalidateQueries({ queryKey: ["promotion-overview"] });
+      } catch {
+        return "Couldn't reach the server. Check your connection and try again.";
+      }
     });
-    await queryClient.invalidateQueries({ queryKey: ["promotion-preview"] });
-    await queryClient.invalidateQueries({ queryKey: ["promotion-overview"] });
   };
 
   const actionLabel = (a: PromotionDecision["action"]) => (a === "PROMOTE" ? "Promote" : a === "COMPLETE" ? "Complete" : "Repeat");
@@ -196,7 +236,9 @@ export default function Promotions() {
         <Card className="border-slate-200">
           <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="pr-year">Academic year finishing</Label>
+              <div className="flex h-6 items-center">
+                <Label htmlFor="pr-year">Academic year finishing</Label>
+              </div>
               <Select value={fromYearId} onValueChange={(v) => { setFromYearId(v); setResults(null); }}>
                 <SelectTrigger id="pr-year">
                   <SelectValue placeholder="Choose a year" />
@@ -212,7 +254,31 @@ export default function Promotions() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="pr-class">Class</Label>
+              <div className="flex h-6 items-center justify-between gap-2">
+                <Label htmlFor="pr-class">Class</Label>
+                <div className="flex items-center gap-4">
+                  {classId && (
+                    <button
+                      type="button"
+                      onClick={() => { setClassId(""); setResults(null); }}
+                      className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" /> All classes
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => (classId ? refetchPreview() : refetchOverview())}
+                    disabled={!fromYearId || (classId ? isFetching : loadingOverview)}
+                    aria-busy={classId ? isFetching : loadingOverview}
+                    className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900 disabled:opacity-60"
+                    title="Load the latest from the server"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${(classId ? isFetching : loadingOverview) ? "animate-spin" : ""}`} />
+                    {(classId ? isFetching : loadingOverview) ? "Refreshing…" : "Refresh"}
+                  </button>
+                </div>
+              </div>
               <Select value={classId} onValueChange={(v) => { setClassId(v); setResults(null); }}>
                 <SelectTrigger id="pr-class">
                   <SelectValue placeholder="Choose a class" />
@@ -230,6 +296,14 @@ export default function Promotions() {
           </CardContent>
         </Card>
 
+        {(applyTask.error || undoTask.error) && (
+          <p className="rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">{applyTask.error ?? undoTask.error}</p>
+        )}
+        {notice && !applyTask.error && !undoTask.error && (
+          <p className={`rounded-md p-3 text-sm ${notice.ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`} role="status">
+            {notice.text}
+          </p>
+        )}
         {results && <ResultsPanel results={results} onClose={() => setResults(null)} onUndo={undo} undoing={undoing} />}
 
         {!classId ? (
@@ -264,7 +338,14 @@ export default function Promotions() {
                 ) : (
                   <>
                     <ArrowRight className="h-4 w-4 text-slate-400" />
-                    <span className="font-semibold text-emerald-700">{preview.nextClass?.name} · {toYear?.name ?? "—"}</span>
+                    <span className="font-semibold text-emerald-700">
+                      {chooseStreams
+                        ? preview.defaultTargetId
+                          ? `${streamTargets.find((t) => t.id === preview.defaultTargetId)?.name ?? preview.nextClass?.name}`
+                          : `${preview.nextClass?.name} (streams below)`
+                        : preview.nextClass?.name}{" "}
+                      · {toYear?.name ?? "—"}
+                    </span>
                   </>
                 )}
               </div>
@@ -303,6 +384,21 @@ export default function Promotions() {
                     <Button size="sm" variant="ghost" onClick={() => setAll("RETAIN")}>All repeat</Button>
                   </div>
                 </div>
+                {chooseStreams && (
+                  <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+                    <span>{preview.nextClass?.name} has streams. Choose where each student goes:</span>
+                    <Select value="" onValueChange={setAllStreams}>
+                      <SelectTrigger className="h-8 w-48 bg-white text-xs"><SelectValue placeholder="Put everyone in…" /></SelectTrigger>
+                      <SelectContent>
+                        {streamTargets.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Button size="sm" variant="outline" className="bg-white" onClick={spreadEvenly}>Spread evenly</Button>
+                    <span className="text-xs text-blue-800">
+                      {streamTargets.map((t) => `${t.streamName}: ${inStream(t.id)}`).join(" · ")}
+                    </span>
+                  </div>
+                )}
                 {/* Suggested repeaters from this year's marks; the admin decides */}
                 <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
                   <Label htmlFor="pr-pass" className="text-slate-600">Pass mark</Label>
@@ -374,6 +470,16 @@ export default function Promotions() {
                             ))}
                           </div>
                         )}
+                        {!placed && chooseStreams && choice === "PROMOTE" && (
+                          <Select value={streamOf[s.studentId] ?? ""} onValueChange={(v) => setStreamOf((c) => ({ ...c, [s.studentId]: v }))}>
+                            <SelectTrigger className={`h-8 w-44 text-xs ${streamOf[s.studentId] ? "" : "border-amber-300 bg-amber-50"}`} aria-label={`Stream for ${s.firstName}`}>
+                              <SelectValue placeholder="Choose a stream" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {streamTargets.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
                       </li>
                     );
                   })}
@@ -385,9 +491,14 @@ export default function Promotions() {
                   {count(mainAction)} {completes ? "complete" : "promote"} · {count("RETAIN")} repeat
                   {movable.length < preview.students.length ? ` · ${preview.students.length - movable.length} already placed` : ""}
                 </p>
-                <Button disabled={!!blocker || !decisions.length || !!dateProblem || saving} onClick={() => setConfirming(true)}>
-                  Review and apply
-                </Button>
+                <div className="flex items-center gap-3">
+                  {withoutStream > 0 && (
+                    <span className="text-sm text-amber-700">Choose a stream for {withoutStream} student{withoutStream === 1 ? "" : "s"}</span>
+                  )}
+                  <Button disabled={!!blocker || !decisions.length || !!dateProblem || saving || withoutStream > 0} onClick={() => setConfirming(true)}>
+                    Review and apply
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -400,7 +511,14 @@ export default function Promotions() {
             <AlertDialogTitle>Apply year-end changes?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-1 text-sm">
-                {count("PROMOTE") > 0 && <p>{count("PROMOTE")} move up to {preview?.nextClass?.name} ({toYear?.name}).</p>}
+                {count("PROMOTE") > 0 &&
+                  (chooseStreams ? (
+                    streamTargets.filter((t) => inStream(t.id) > 0).map((t) => (
+                      <p key={t.id}>{inStream(t.id)} move up to {t.name} ({toYear?.name}).</p>
+                    ))
+                  ) : (
+                    <p>{count("PROMOTE")} move up to {preview?.nextClass?.name} ({toYear?.name}).</p>
+                  ))}
                 {count("COMPLETE") > 0 && <p>{count("COMPLETE")} complete {preview?.fromClass.name}.</p>}
                 {count("RETAIN") > 0 && <p>{count("RETAIN")} repeat {preview?.fromClass.name} ({toYear?.name}).</p>}
                 <p className="pt-2 text-slate-500">Each student is handled on their own; anyone who can't be moved is listed afterwards.</p>

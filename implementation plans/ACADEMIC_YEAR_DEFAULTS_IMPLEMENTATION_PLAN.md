@@ -1,5 +1,7 @@
 # Academic year & term dropdowns: one source, sensible defaults
 
+> **Progress: 93%** · 15 of 16 tasks done · auto-updated by `npm run plans:progress`
+
 **Goal:** every academic year dropdown uses the same year list from the store and starts on the school's current year. Term dropdowns start on the current term.
 
 **Status:** built 2026-12-11; waiting on a click-through of each page

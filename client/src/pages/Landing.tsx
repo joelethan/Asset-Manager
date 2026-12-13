@@ -382,7 +382,7 @@ export default function Landing() {
               How do I add a new stream to Senior One?
             </div>
             <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white/10 px-4 py-3 text-sm text-slate-100">
-              Go to <strong>Academic structure</strong>, open <strong>Senior One</strong> and choose <strong>Add stream</strong>.
+              Go to <strong>Classes</strong>, open <strong>Senior One</strong> and choose <strong>Add stream</strong>.
               Give it a name, like "West", and save. Students can then be moved into it from the Students page.
             </div>
           </div>

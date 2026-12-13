@@ -33,8 +33,11 @@ export default function StudentsTable({
   onSelectionChange,
   selectedIds: propSelectedIds,
   canEdit = true,
+  refreshing = false,
 }: {
   students: Student[];
+  /** True while the list is being reloaded: the Refresh button spins and is disabled */
+  refreshing?: boolean;
   onRefresh?: () => void;
   onSelectionChange?: (selectedStudents: Student[]) => void;
   selectedIds?: string[];
@@ -45,6 +48,8 @@ export default function StudentsTable({
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  /** Checkboxes only where selecting does something (e.g. To enroll) */
+  const selectable = !!onSelectionChange;
 
   // Keep internal selection in sync with external prop when provided
   useEffect(() => {
@@ -151,12 +156,12 @@ export default function StudentsTable({
               <SelectItem value="25">25 / page</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="ghost" onClick={() => onRefresh?.()}>
-            <RefreshCw className="mr-2 h-4 w-4" /> Refresh
+          <Button variant="ghost" onClick={() => onRefresh?.()} disabled={refreshing} aria-busy={refreshing}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh"}
           </Button>
-          <Button onClick={exportCSV}>
+          {/* <Button onClick={exportCSV}>
             <Download className="mr-2 h-4 w-4" /> Export
-          </Button>
+          </Button> */}
         </div>
       </CardHeader>
       <CardContent>
@@ -164,7 +169,7 @@ export default function StudentsTable({
           <table className="w-full text-left table-auto border-collapse">
             <thead>
               <tr className="bg-gray-100">
-                <th className="px-3 py-2 text-sm font-medium w-12">
+                {selectable && <th className="px-3 py-2 text-sm font-medium w-12">
                   <input
                     type="checkbox"
                     checked={isAllPageSelected}
@@ -175,7 +180,7 @@ export default function StudentsTable({
                     aria-label="Select all students on page"
                     className="form-checkbox h-4 w-4 text-blue-600 rounded"
                   />
-                </th>
+                </th>}
                 <th className="px-3 py-2 text-sm font-medium">Student No</th>
                 <th className="px-3 py-2 text-sm font-medium">Reg No</th>
                 <th className="px-3 py-2 text-sm font-medium">Student Name</th>
@@ -189,7 +194,7 @@ export default function StudentsTable({
             <tbody>
               {pageItems.map((s: Student) => (
                 <tr key={s.id} className="border-t">
-                  <td className="px-3 py-2">
+                  {selectable && <td className="px-3 py-2">
                     <input
                       type="checkbox"
                       checked={selectedIds.has(s.id)}
@@ -197,7 +202,7 @@ export default function StudentsTable({
                       aria-label={`Select ${s.first_name} ${s.last_name}`}
                       className="form-checkbox h-4 w-4 text-blue-600 rounded"
                     />
-                  </td>
+                  </td>}
                   <td className="px-3 text-sm font-medium">{s.student_no || "-"}</td>
                   <td className="px-3 text-sm font-medium">{s.reg_no || "-"}</td>
                   <td className="px-3 text-sm font-medium">

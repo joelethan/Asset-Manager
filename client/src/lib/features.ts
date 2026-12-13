@@ -9,3 +9,12 @@ export function billingEnabledFor(school: { billingEnabled?: boolean } | null | 
 
 /** True for any route that belongs to the billing module. */
 export const isBillingPath = (href: string) => href === "/billing" || href.startsWith("/billing/");
+
+/**
+ * Staff chat ("My Chats") is switched on or off per school by its School Admin in School profile
+ * (School.chats_enabled). Off means no menu item, no /chat page and no unread-count polling.
+ * A school whose setting hasn't loaded yet (undefined) counts as on, matching the server default.
+ */
+export function chatsEnabledFor(school: { chatsEnabled?: boolean } | null | undefined): boolean {
+  return school?.chatsEnabled !== false;
+}

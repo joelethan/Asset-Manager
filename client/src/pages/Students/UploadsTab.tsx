@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, DownloadCloud, Loader2, UploadCloud } from "lucide-react";
+import { AlertCircle, CheckCircle2, DownloadCloud, Loader2, UploadCloud } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,13 +10,22 @@ import { studentsApi } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
 
 /** Many students at once: download the template, fill it in, upload it. */
-export function UploadsTab({ schoolId }: { schoolId: string }) {
+export function UploadsTab({
+  schoolId,
+  onEnrollUploaded,
+}: {
+  schoolId: string;
+  /** Go to To enroll with the uploaded students already ticked */
+  onEnrollUploaded: (studentIds: string[]) => void;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
+  /** The students just uploaded, to offer enrolling them */
+  const [uploaded, setUploaded] = useState<string[] | null>(null);
 
   const downloadTemplate = async () => {
     setDownloading(true);
@@ -42,6 +51,7 @@ export function UploadsTab({ schoolId }: { schoolId: string }) {
     if (!file) return;
     setUploading(true);
     setProblems([]);
+    setUploaded(null);
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -57,8 +67,11 @@ export function UploadsTab({ schoolId }: { schoolId: string }) {
         toast({ title: "Some rows couldn't be imported", description: list.length ? `${list.length} problem(s), listed below.` : message, variant: "destructive" });
         return;
       }
+      const body = await res.json().catch(() => null);
+      const ids: string[] = Array.isArray(body?.importedIds) ? body.importedIds : [];
       toast({ title: "Students uploaded" });
       setFile(null);
+      setUploaded(ids);
       await queryClient.invalidateQueries({ queryKey: ["student-directory", schoolId] });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -76,6 +89,19 @@ export function UploadsTab({ schoolId }: { schoolId: string }) {
         <CardDescription>Download the template, fill in one student per row, and upload it.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {uploaded && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4" />
+              {uploaded.length > 0
+                ? `${uploaded.length} student${uploaded.length === 1 ? "" : "s"} uploaded. They're waiting on To enroll until you put them in a class.`
+                : "Students uploaded. They're waiting on To enroll until you put them in a class."}
+            </span>
+            <Button size="sm" onClick={() => onEnrollUploaded(uploaded)}>
+              {uploaded.length > 0 ? `Enroll ${uploaded.length === 1 ? "them" : `these ${uploaded.length}`}` : "Go to To enroll"}
+            </Button>
+          </div>
+        )}
         <Button variant="outline" onClick={downloadTemplate} className="w-full" disabled={downloading}>
           {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <DownloadCloud className="mr-2 h-4 w-4" />}
           {downloading ? "Downloading…" : "Download template"}

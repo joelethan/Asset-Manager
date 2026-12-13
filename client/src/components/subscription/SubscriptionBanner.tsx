@@ -54,7 +54,8 @@ export function SubscriptionBanner() {
   }, [qc, toast]);
 
   const s = sub.data;
-  if (!isAdmin || !s) return null;
+  // No notices while SUBSCRIPTION_ENFORCEMENT is off: schools can't pay yet, so there's nothing to act on
+  if (!isAdmin || !s || !s.enforced) return null;
   const what = s.current_period_end ? "subscription" : "free trial";
   const school = selectedTenant?.name ?? "your school";
   const contact = (
@@ -68,7 +69,7 @@ export function SubscriptionBanner() {
   );
 
   if (s.effective_status === "SUSPENDED" || s.effective_status === "CANCELED") {
-    return s.enforced ? (
+    return (
       <Alert className="border-red-200 bg-red-50 text-red-900 print:hidden">
         <Lock className="h-4 w-4" />
         <AlertTitle>Atom is read-only for {school}</AlertTitle>
@@ -76,12 +77,6 @@ export function SubscriptionBanner() {
           Your {what} ended on {fmt(s.entitlement_ends_at)}. Everyone can still view your school's data, but nothing can
           be added or changed until it's renewed. Nothing has been deleted. {contact}
         </AlertDescription>
-      </Alert>
-    ) : (
-      <Alert className="border-amber-200 bg-amber-50 print:hidden">
-        <CreditCard className="h-4 w-4" />
-        <AlertTitle>Your {what} for {school} has ended</AlertTitle>
-        <AlertDescription>It ended on {fmt(s.entitlement_ends_at)}. Please renew to keep using Atom. {contact}</AlertDescription>
       </Alert>
     );
   }
@@ -92,8 +87,8 @@ export function SubscriptionBanner() {
         <CreditCard className="h-4 w-4" />
         <AlertTitle>Your {what} for {school} has ended</AlertTitle>
         <AlertDescription>
-          Everything keeps working until {fmt(s.grace_ends_at)}
-          {s.enforced ? "; after that Atom becomes read-only until it's renewed" : ""}. {contact}
+          Everything keeps working until {fmt(s.grace_ends_at)}; after that Atom becomes read-only until it's
+          renewed. {contact}
         </AlertDescription>
       </Alert>
     );

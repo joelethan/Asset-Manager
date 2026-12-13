@@ -19,10 +19,12 @@ interface Props {
   disabled?: boolean;
   /** "badge": a round photo with a camera button on its edge (profile style), no side buttons */
   variant?: "default" | "badge";
+  /** Show upload problems yourself (e.g. inside a card) instead of as a pop-up message */
+  onError?: (message: string) => void;
 }
 
 /** Pick, preview, replace or remove an image. Uploads to Cloudinary as soon as one is picked. */
-export function ImageUpload({ kind, value, onChange, size = 96, shape = "square", placeholder, disabled, variant = "default" }: Props) {
+export function ImageUpload({ kind, value, onChange, size = 96, shape = "square", placeholder, disabled, variant = "default", onError }: Props) {
   const { toast } = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -37,7 +39,9 @@ export function ImageUpload({ kind, value, onChange, size = 96, shape = "square"
       const url = await uploadImage(kind, file, setProgress);
       await onChange(url);
     } catch (e) {
-      toast({ title: "Couldn't upload the image", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      const message = e instanceof Error ? e.message : String(e);
+      if (onError) onError(`Couldn't upload the image: ${message}`);
+      else toast({ title: "Couldn't upload the image", description: message, variant: "destructive" });
     } finally {
       setProgress(null);
       if (input.current) input.current.value = "";

@@ -1,4 +1,5 @@
 import { gradesApi } from "@/lib/api";
+import { enrollableClasses } from "@/lib/streams";
 import React, { useCallback, useRef, useState } from "react";
 
 export interface Structure {
@@ -175,6 +176,8 @@ export const StructureProvider = ({ children }: { children: React.ReactNode }) =
             if (!res.ok) throw new Error("Failed to fetch school structure");
             const data = await res.json();
             if (requestId !== structureRequestId.current) return;
+            // Class pickers show streams in place of a class that's split into them (S1 -> S1 East, S1 West)
+            data.classroomDefinitions = enrollableClasses(data.classroomDefinitions || []);
             setStructure({
                 years: data.years || [],
                 terms: data.terms || [],

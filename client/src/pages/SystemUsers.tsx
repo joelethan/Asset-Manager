@@ -188,7 +188,7 @@ export default function SystemUsers() {
                 </p>
             )} */}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                <TabsList className={`grid w-full border-b ${userRole === "SUPER_ADMIN" ? "grid-cols-3" : "grid-cols-2"}`}>
+                <TabsList className={`flex w-full justify-start overflow-x-auto overflow-y-hidden md:grid border-b ${userRole === "SUPER_ADMIN" ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
                     <TabsTrigger value="staff">Staff</TabsTrigger>
                     <TabsTrigger value="schoolAdmins">School Admins</TabsTrigger>
                     {userRole === "SUPER_ADMIN" && (

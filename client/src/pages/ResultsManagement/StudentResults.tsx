@@ -7,10 +7,11 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStructure } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
-import { useToast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/chat-stream";
+import { useTask } from "@/lib/pending-tasks";
 import { gradesApi, reportCardsApi } from "@/lib/api";
 import { getAssessmentTypeLabel } from "@/lib/utils";
-import React, { useState } from "react";
+import React from "react";
 import { Controller, useForm } from "react-hook-form";
 
 const StudentResults: React.FC = () => {
@@ -22,10 +23,13 @@ const StudentResults: React.FC = () => {
         setByStudentResult
     } = useStructure();
     const { selectedTenant } = useTenant();
-    const { toast } = useToast();
-    const [isLoading, setIsLoading] = useState(false);
-    const [isGeneratingReport, setIsGeneratingReport] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    // Kept app-wide: leaving the page and coming back still shows a lookup or report card in progress
+    const sid = selectedTenant?.id ?? "";
+    const loadTask = useTask(`results:by-student:load:${sid}`);
+    const reportTask = useTask(`results:by-student:report:${sid}`);
+    const isLoading = loadTask.busy;
+    const error = loadTask.error;
+    const isGeneratingReport = reportTask.busy;
 
     // Same year list as every other page; start on the current year and term.
     const schoolYears = useSchoolYears(selectedTenant?.id);
@@ -62,92 +66,45 @@ const StudentResults: React.FC = () => {
         return () => subscription.unsubscribe();
     }, [watch, setByStudentSelects]);
 
-    const onSubmit = async (data: any) => {
-        setIsLoading(true);
-        setByStudentResult(null);
-        setError(null);
+    // The results go into shared state, so they arrive even if the page was left meanwhile
+    const onSubmit = (data: any) => {
         setByStudentSelects((prev: any) => ({ ...prev, ...data }));
-        try {
-            const response = await gradesApi.resultsByIdentity(
-                schoolId,
-                data.yearId,
-                data.termId,
-                data.identity
-            );
-            const results = await response.json();
-            setByStudentResult(results);
-        } catch (error) {
-            console.error("Failed to fetch results by identity:", error);
-            setError("Failed to fetch results. Please try again.");
-        } finally {
-            setIsLoading(false);
-        }
+        reportTask.setError(null);
+        return loadTask.run(async () => {
+            setByStudentResult(null);
+            try {
+                const response = await gradesApi.resultsByIdentity(schoolId, data.yearId, data.termId, data.identity);
+                if (!response.ok) return await errorMessage(response, "Couldn't load the results. Please try again.");
+                setByStudentResult(await response.json());
+            } catch {
+                return "Couldn't load the results. Check your connection and try again.";
+            }
+        });
     };
 
-    const handleGenerateReport = async () => {
-        if (!byStudentResult?.student?.id || !byStudentSelects?.yearId || !byStudentSelects?.termId) {
-            toast({
-                title: "Error",
-                description: "Missing required data to generate report",
-                variant: "destructive"
-            });
-            return;
-        }
-
-        setIsGeneratingReport(true);
-
-        try {
-            // Call the new direct download endpoint
-            const response = await reportCardsApi.downloadByIdentity(
-                schoolId,
-                byStudentSelects.yearId,
-                byStudentSelects.termId,
-                byStudentSelects.identity,
-            );
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({ message: "Failed to generate report card" }));
-                throw new Error(errorData.message || "Failed to generate report card");
+    /** Open the student's report card (PDF) in a new tab */
+    const handleGenerateReport = () =>
+        reportTask.run(async () => {
+            if (!byStudentResult?.student?.id || !byStudentSelects?.yearId || !byStudentSelects?.termId) {
+                return "Look the student up first.";
             }
-
-            toast({
-                title: "Success",
-                description: `Report card generated successfully for ${byStudentResult.student.first_name} ${byStudentResult.student.last_name}`,
-            });
-
-            const contentDisposition = response.headers.get("content-disposition");
-            let fileName = "report-card.pdf";
-            if (contentDisposition) {
-                const matches = contentDisposition.match(/filename="([^"]+)"/);
-                if (matches) fileName = matches[1];
+            try {
+                const response = await reportCardsApi.downloadByIdentity(schoolId, byStudentSelects.yearId, byStudentSelects.termId, byStudentSelects.identity);
+                if (!response.ok) return await errorMessage(response, "Couldn't make the report card. Please try again.");
+                const url = URL.createObjectURL(await response.blob());
+                const link = document.createElement("a");
+                link.href = url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                // Kept a while so the preview tab can load (and be downloaded from)
+                setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            } catch {
+                return "Couldn't reach the server. Check your connection and try again.";
             }
-
-            const blob = await response.blob();
-            const blobUrl = window.URL.createObjectURL(blob);
-
-            // Open PDF preview in a new tab using a link element for better compatibility
-            const link = document.createElement('a');
-            link.href = blobUrl;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-
-            // Keep URL in memory for longer to ensure preview loads and persists
-            // The user can download from the preview tab if needed
-            setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
-        } catch (error) {
-            console.error("Failed to generate report card:", error);
-            toast({
-                title: "Error",
-                description: error instanceof Error ? error.message : "Failed to generate report card",
-                variant: "destructive"
-            });
-        } finally {
-            setIsGeneratingReport(false);
-        }
-    };
+        });
 
     return (
         <Card className="border-slate-200">
@@ -296,6 +253,9 @@ const StudentResults: React.FC = () => {
                                 {isGeneratingReport ? "Generating..." : "Generate Report Card"}
                             </button>
                         </div>
+                        {reportTask.error && (
+                            <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{reportTask.error}</p>
+                        )}
                         <div className="overflow-x-auto">
                             <table className="w-full text-left table-auto border-collapse">
                                 <thead>

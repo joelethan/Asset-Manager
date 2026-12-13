@@ -7,6 +7,7 @@ import { ChatThread } from "@/components/staff-chat/ChatThread";
 import { BrowseGroupsDialog, NewGroupDialog, NewMessageDialog } from "@/components/staff-chat/StartChatDialogs";
 import { Button } from "@/components/ui/button";
 import { useTenant } from "@/context/TenantContext";
+import { chatsEnabledFor } from "@/lib/features";
 import { LIST_POLL_MS, staffChatApi } from "@/lib/staff-chat-api";
 
 /** The open chat lives in the address (?c=<id>) so a refresh or a shared link keeps it open */
@@ -18,8 +19,23 @@ function setChatInUrl(id: string | null) {
   window.history.replaceState(null, "", url.toString());
 }
 
-/** Staff chat: DMs and groups with other staff at the selected school. */
+/** Staff chat, or a notice when the school has chats switched off (nothing is fetched then). */
 export default function StaffChat() {
+  const { selectedTenant } = useTenant();
+  if (!chatsEnabledFor(selectedTenant)) {
+    return (
+      <AppLayout title="My Chats">
+        <div className="rounded-md border border-slate-200 bg-white p-6 text-sm text-slate-600">
+          Chats are switched off for this school. A School Admin can turn them on in School profile.
+        </div>
+      </AppLayout>
+    );
+  }
+  return <StaffChatInner />;
+}
+
+/** Staff chat: DMs and groups with other staff at the selected school. */
+function StaffChatInner() {
   const { selectedTenant } = useTenant();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<string | null>(chatFromUrl);
