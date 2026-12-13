@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ImageUpload } from "@/components/common/ImageUpload";
 import { Button } from "@/components/ui/button";
@@ -9,11 +9,13 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTenant } from "@/context/TenantContext";
-import { useToast } from "@/hooks/use-toast";
 import { schoolsApi } from "@/lib/api";
 import { Switch } from "@/components/ui/switch";
 import { useProfile } from "@/context/ProfileContext";
 import { errorMessage } from "@/lib/chat-stream";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import ReportCard, { exampleConfig, exampleData } from "@/components/ReportCard";
+import ReportCard2, { exampleConfig2, exampleData2 } from "@/components/ReportCard2";
 
 interface SchoolDetails {
   id: string;
@@ -29,6 +31,7 @@ interface SchoolDetails {
   institution_type: string;
   /** Classes are split into streams (S1 East, S1 West) */
   uses_streams?: boolean;
+  chats_enabled?: boolean;
   created_at: string;
 }
 
@@ -58,14 +61,44 @@ function problems(f: Form): Partial<Record<keyof Form, string>> {
   return p;
 }
 
+type Msg = { type: "success" | "error"; text: string } | null;
+
+/** A result shown inside a card (pop-up messages aren't shown in the app) */
+function CardNotice({ msg, onDismiss }: { msg: Msg; onDismiss: () => void }) {
+  if (!msg) return null;
+  return (
+    <div
+      role={msg.type === "error" ? "alert" : "status"}
+      className={`mt-4 flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm ${
+        msg.type === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-green-200 bg-green-50 text-green-800"
+      }`}
+    >
+      <span className="flex items-start gap-2">
+        {msg.type === "error" ? <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />}
+        {msg.text}
+      </span>
+      <button type="button" onClick={onDismiss} className="opacity-60 hover:opacity-100" aria-label="Dismiss">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
 /** School Admins: the school's logo and details (shown on receipts, report cards and other documents). */
 export default function SchoolProfile() {
   const { selectedTenant, setSelectedTenant } = useTenant();
   const schoolId = selectedTenant?.id;
-  const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: school, isLoading } = useQuery({
+  const [detailsMsg, setDetailsMsg] = useState<Msg>(null);
+  const [streamsMsg, setStreamsMsg] = useState<Msg>(null);
+  const [chatsMsg, setChatsMsg] = useState<Msg>(null);
+  // Which sample report card is open (1: O-Level, 2: A-Level)
+  const [preview, setPreview] = useState<1 | 2 | null>(null);
+  const [logoMsg, setLogoMsg] = useState<Msg>(null);
+  const offline = "Couldn't reach Atom. Check your connection and try again.";
+
+  const { data: school, isLoading, error: loadError, refetch: reloadSchool } = useQuery({
     queryKey: ["school", schoolId],
     enabled: !!schoolId,
     queryFn: async (): Promise<SchoolDetails> => {
@@ -77,18 +110,41 @@ export default function SchoolProfile() {
   });
 
   const { refreshProfile } = useProfile();
+  const [savingChats, setSavingChats] = useState(false);
+  const saveChats = async (on: boolean) => {
+    setSavingChats(true);
+    setChatsMsg(null);
+    try {
+      const res = await schoolsApi.update(schoolId!, { chatsEnabled: on });
+      if (!res.ok) {
+        setChatsMsg({ type: "error", text: await errorMessage(res, `Couldn't turn chats ${on ? "on" : "off"}. Please try again.`) });
+        return;
+      }
+      queryClient.setQueryData<SchoolDetails>(["school", schoolId], (old) => (old ? { ...old, chats_enabled: on } : old));
+      await refreshProfile(); // the menu and chat polling follow the new setting
+      setChatsMsg({ type: "success", text: on ? "Chats turned on. Staff will see My Chats in the menu." : "Chats turned off." });
+    } catch {
+      setChatsMsg({ type: "error", text: offline });
+    } finally {
+      setSavingChats(false);
+    }
+  };
   const [savingStreams, setSavingStreams] = useState(false);
   const saveStreams = async (on: boolean) => {
     setSavingStreams(true);
+    setStreamsMsg(null);
     try {
       const res = await schoolsApi.update(schoolId!, { usesStreams: on });
       if (!res.ok) {
-        toast({ title: "Couldn't change streams", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+        // e.g. "12 students are enrolled in streams. Move them … before turning streams off."
+        setStreamsMsg({ type: "error", text: await errorMessage(res, `Couldn't turn streams ${on ? "on" : "off"}. Please try again.`) });
         return;
       }
       queryClient.setQueryData<SchoolDetails>(["school", schoolId], (old) => (old ? { ...old, uses_streams: on } : old));
       await refreshProfile(); // the rest of the app (Classes page) follows the new setting
-      toast({ title: on ? "Streams turned on" : "Streams turned off", description: on ? "Add streams to your classes on the Classes page." : undefined });
+      setStreamsMsg({ type: "success", text: on ? "Streams turned on. Add streams to your classes on the Classes page." : "Streams turned off." });
+    } catch {
+      setStreamsMsg({ type: "error", text: offline });
     } finally {
       setSavingStreams(false);
     }
@@ -109,6 +165,7 @@ export default function SchoolProfile() {
     setTried(true);
     if (Object.keys(errs).length) return;
     setSaving(true);
+    setDetailsMsg(null);
     try {
       const body = {
         name: form.name.trim(),
@@ -119,7 +176,7 @@ export default function SchoolProfile() {
       };
       const res = await schoolsApi.update(schoolId!, body);
       if (!res.ok) {
-        toast({ title: "Couldn't save the details", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+        setDetailsMsg({ type: "error", text: await errorMessage(res, "Couldn't save the details. Please try again.") });
         return;
       }
       queryClient.setQueryData<SchoolDetails>(["school", schoolId], (old) =>
@@ -127,7 +184,9 @@ export default function SchoolProfile() {
       );
       if (selectedTenant && selectedTenant.name !== body.name) setSelectedTenant({ ...selectedTenant, name: body.name });
       setTried(false);
-      toast({ title: "School details saved" });
+      setDetailsMsg({ type: "success", text: "School details saved." });
+    } catch {
+      setDetailsMsg({ type: "error", text: offline });
     } finally {
       setSaving(false);
     }
@@ -149,18 +208,31 @@ export default function SchoolProfile() {
     );
 
   const saveLogo = async (url: string | null) => {
-    const res = await schoolsApi.update(schoolId!, { logoUrl: url ?? "" });
-    if (!res.ok) {
-      toast({ title: "Couldn't save the logo", description: await errorMessage(res, "Please try again."), variant: "destructive" });
-      return;
+    setLogoMsg(null);
+    try {
+      const res = await schoolsApi.update(schoolId!, { logoUrl: url ?? "" });
+      if (!res.ok) {
+        setLogoMsg({ type: "error", text: await errorMessage(res, "Couldn't save the logo. Please try again.") });
+        return;
+      }
+      queryClient.setQueryData<SchoolDetails>(["school", schoolId], (old) => (old ? { ...old, logo_url: url } : old));
+      setLogoMsg({ type: "success", text: url ? "Logo saved." : "Logo removed." });
+    } catch {
+      setLogoMsg({ type: "error", text: offline });
     }
-    queryClient.setQueryData<SchoolDetails>(["school", schoolId], (old) => (old ? { ...old, logo_url: url } : old));
-    toast({ title: url ? "Logo saved" : "Logo removed" });
   };
 
   return (
     <AppLayout title="School profile" description="Your school's logo and details, as they appear on receipts and documents." breadcrumbs={[{ label: "School profile" }]}>
       {/* Details on the left; logo and account facts beside it (stacked on small screens) */}
+      {loadError && (
+        <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4" /> {(loadError as Error).message || "Couldn't load the school."}
+          </span>
+          <Button size="sm" variant="outline" onClick={() => reloadSchool()}>Try again</Button>
+        </div>
+      )}
       <div className="grid items-start gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
       <Card className="border-slate-200">
@@ -201,6 +273,7 @@ export default function SchoolProfile() {
               </div>
             </form>
           )}
+          <CardNotice msg={detailsMsg} onDismiss={() => setDetailsMsg(null)} />
         </CardContent>
       </Card>
       <Card className="border-slate-200">
@@ -228,6 +301,35 @@ export default function SchoolProfile() {
               />
             </div>
           )}
+          <CardNotice msg={streamsMsg} onDismiss={() => setStreamsMsg(null)} />
+        </CardContent>
+      </Card>
+      <Card className="border-slate-200">
+        <CardHeader>
+          <CardTitle>Staff chat</CardTitle>
+          <CardDescription>Messaging between staff at your school.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading || !school ? (
+            <Skeleton className="h-12 w-full" />
+          ) : (
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <Label htmlFor="chats-enabled" className="text-sm font-medium text-slate-900">Staff can use My Chats</Label>
+                <p className="mt-1 text-sm text-slate-500">
+                  Direct messages and groups between staff. When off, My Chats leaves the menu for everyone at this
+                  school. Existing messages are kept and come back if you turn it on again.
+                </p>
+              </div>
+              <Switch
+                id="chats-enabled"
+                checked={school.chats_enabled !== false}
+                disabled={savingChats}
+                onCheckedChange={saveChats}
+              />
+            </div>
+          )}
+          <CardNotice msg={chatsMsg} onDismiss={() => setChatsMsg(null)} />
         </CardContent>
       </Card>
       </div>
@@ -245,12 +347,44 @@ export default function SchoolProfile() {
               kind="SCHOOL_LOGO"
               value={school.logo_url}
               onChange={saveLogo}
+              onError={(text) => setLogoMsg({ type: "error", text })}
               size={112}
               placeholder={<span className="text-3xl font-bold text-slate-300">{school.name.charAt(0)}</span>}
             />
           )}
+          <CardNotice msg={logoMsg} onDismiss={() => setLogoMsg(null)} />
         </CardContent>
       </Card>
+      <Card className="border-slate-200">
+        <CardHeader>
+          <CardTitle>Report card templates</CardTitle>
+          <CardDescription>
+            How printed report cards look, with sample data and your logo. O-Level classes use the first
+            template and A-Level classes the second.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setPreview(1)}>Preview O-Level card</Button>
+          <Button variant="outline" onClick={() => setPreview(2)}>Preview A-Level card</Button>
+        </CardContent>
+      </Card>
+      <Dialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
+        <DialogContent className="max-h-[90vh] max-w-5xl overflow-auto">
+          <DialogHeader>
+            <DialogTitle>{preview === 2 ? "A-Level" : "O-Level"} report card (sample)</DialogTitle>
+          </DialogHeader>
+          <div className="flex justify-center">
+            <div className="border bg-white shadow">
+              {preview === 1 && (
+                <ReportCard data={{ ...exampleData, school: { ...exampleData.school, logoUrl: school?.logo_url ?? null } }} config={exampleConfig} />
+              )}
+              {preview === 2 && (
+                <ReportCard2 data={{ ...exampleData2, school: { ...exampleData2.school, logoUrl: school?.logo_url ?? null } }} config={exampleConfig2} />
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Card className="border-slate-200">
         <CardHeader>
           <CardTitle>Account</CardTitle>

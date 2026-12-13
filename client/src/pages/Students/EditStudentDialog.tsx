@@ -1,10 +1,10 @@
+import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
 import { studentsApi } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
 
@@ -32,7 +32,10 @@ const toApiDate = (ymd: string) => {
 
 /** Correct a student's details. Only changed fields are sent. */
 export function EditStudentDialog({ student, onClose, onSaved }: { student: any; onClose: () => void; onSaved: (studentNo: string) => void | Promise<void> }) {
-  const { toast } = useToast();
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Student No identifies the student everywhere (lookups, results, fees), so it can't be changed
+  // here; Reg No can be filled in once (it's often assigned later) and is then locked too
+  const regNoLocked = !!String(student.reg_no ?? "").trim();
   const initial: FormValues = {
     firstName: student.first_name ?? "",
     lastName: student.last_name ?? "",
@@ -53,16 +56,14 @@ export function EditStudentDialog({ student, onClose, onSaved }: { student: any;
   } = useForm<FormValues>({ defaultValues: initial });
 
   const save = handleSubmit(async (v) => {
+    setSaveError(null);
     const changed = (k: keyof FormValues) => v[k].trim() !== initial[k].trim();
 
-    // Student and reg numbers have their own endpoint
-    if (changed("studentNo") || changed("regNo")) {
-      const res = await studentsApi.updateIdentifiers(student.id, {
-        ...(changed("studentNo") ? { studentNo: v.studentNo.trim() } : {}),
-        ...(changed("regNo") ? { regNo: v.regNo.trim() } : {}),
-      });
+    // A Reg No given for the first time (it has its own endpoint)
+    if (!regNoLocked && changed("regNo")) {
+      const res = await studentsApi.updateIdentifiers(student.id, { regNo: v.regNo.trim() });
       if (!res.ok) {
-        toast({ title: "Couldn't change the student or reg number", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+        setSaveError(await errorMessage(res, "Couldn't save the Reg No. Please try again."));
         return;
       }
     }
@@ -80,13 +81,11 @@ export function EditStudentDialog({ student, onClose, onSaved }: { student: any;
     if (Object.keys(body).length) {
       const res = await studentsApi.update(student.id, body);
       if (!res.ok) {
-        toast({ title: "Couldn't save the changes", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+        setSaveError(await errorMessage(res, "Couldn't save the changes. Please try again."));
         return;
       }
     }
-    toast({ title: "Student details saved" });
-    // The (possibly new) student number, so the page can follow it
-    await onSaved(v.studentNo.trim() || initial.studentNo);
+    await onSaved(initial.studentNo);
     onClose();
   });
 
@@ -104,6 +103,7 @@ export function EditStudentDialog({ student, onClose, onSaved }: { student: any;
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-5">
+          {saveError && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{saveError}</p>}
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Personal</legend>
             <div className="space-y-1.5">
@@ -154,13 +154,16 @@ export function EditStudentDialog({ student, onClose, onSaved }: { student: any;
             <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">School numbers</legend>
             <div className="space-y-1.5">
               <Label htmlFor="s-no">Student No</Label>
-              <Input id="s-no" {...register("studentNo", required("a student number"))} />
-              {error(errors.studentNo?.message)}
+              <Input id="s-no" readOnly disabled className="bg-slate-50" {...register("studentNo")} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="s-reg">Reg No {optional}</Label>
-              <Input id="s-reg" {...register("regNo")} />
+              <Label htmlFor="s-reg">Reg No {!regNoLocked && optional}</Label>
+              <Input id="s-reg" readOnly={regNoLocked} disabled={regNoLocked} className={regNoLocked ? "bg-slate-50" : ""} {...register("regNo")} />
             </div>
+            <p className="text-xs text-slate-500 sm:col-span-2">
+              School numbers can't be changed here because results, fees and lookups depend on them.
+              {!regNoLocked && " A Reg No can be added once."}
+            </p>
           </fieldset>
 
           <fieldset className="grid gap-4 sm:grid-cols-2">

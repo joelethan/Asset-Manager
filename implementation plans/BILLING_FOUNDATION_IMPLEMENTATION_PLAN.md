@@ -1,6 +1,6 @@
 # Fee & Billing Foundation Implementation Plan
 
-> **Progress: 44%** · 4 of 9 tasks done · auto-updated by `npm run plans:progress`
+> **Progress: 87%** · 7 of 8 tasks done · auto-updated by `npm run plans:progress`
 
 
 ## Progress tracker

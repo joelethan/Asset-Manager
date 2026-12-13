@@ -1,6 +1,6 @@
 import { useCurrentRole } from "@/context/TenantContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { billingEnabledFor, isBillingPath } from "@/lib/features";
+import { billingEnabledFor, chatsEnabledFor, isBillingPath } from "@/lib/features";
 import { canAccessRoute, roleLabel } from "@/lib/roles";
 import {
   Breadcrumb,
@@ -81,7 +81,6 @@ const appName = resolveAppName();
 
 const allNavigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Chat", href: "/chat", icon: MessagesSquare },
   { name: "Login", href: "/login", icon: UserIcon },
   { name: "Register", href: "/register", icon: UserPlus },
   { name: "Academic Structure", href: "/academic-structure", icon: Calendar },
@@ -108,7 +107,8 @@ const allNavigation = [
   { name: "School profile", href: "/school-profile", icon: School },
   { name: "Audit trail", href: "/audit-trail", icon: ScrollText },
   { name: "My activity", href: "/my-activity", icon: History },
-  { name: "Plan & usage", href: "/plan", icon: Gauge },
+  { name: "My Chats", href: "/chat", icon: MessagesSquare },
+  // { name: "Plan & usage", href: "/plan", icon: Gauge },
   // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
@@ -128,15 +128,16 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
   const [location] = useLocation();
   const { tenants, selectedTenant, setSelectedTenant } = useTenant();
   const { isAuthenticated, profile, logout } = useProfile();
-  // Billing entries are dropped entirely for schools without billing
-  const navigation = billingEnabledFor(selectedTenant)
-    ? allNavigation
-    : allNavigation.filter((item) => !isBillingPath(item.href));
+  // Billing entries are dropped for schools without billing, and My Chats for schools with chats off
+  const billingOn = billingEnabledFor(selectedTenant);
+  const chatsOn = chatsEnabledFor(selectedTenant);
+  const navigation = allNavigation.filter((item) => (billingOn || !isBillingPath(item.href)) && (chatsOn || item.href !== "/chat"));
   const currentRole = useCurrentRole();
   const hasMemberships = !!profile?.memberships?.length;
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const chatUnread = useStaffChatUnread(isAuthenticated && canAccessRoute(currentRole, "/chat") && !!selectedTenant?.id);
+  // Chat switched off: never ask the server for unread counts
+  const chatUnread = useStaffChatUnread(chatsOn && isAuthenticated && canAccessRoute(currentRole, "/chat") && !!selectedTenant?.id);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -320,10 +321,10 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
                         </div>
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem>
+                      {/* <DropdownMenuItem>
                         <UserIcon className="mr-2 h-4 w-4" />
                         Profile
-                      </DropdownMenuItem>
+                      </DropdownMenuItem> */}
                       <DropdownMenuItem asChild>
                         <Link href="/reset-password">
                           <KeyRound className="mr-2 h-4 w-4" />

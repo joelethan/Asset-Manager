@@ -158,7 +158,7 @@ export default function DeletedAccounts() {
       )}
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 border-b">
+        <TabsList className="flex w-full justify-start overflow-x-auto overflow-y-hidden md:grid md:grid-cols-3 border-b">
           <TabsTrigger value="schools">Schools</TabsTrigger>
           <TabsTrigger value="users">Deleted users</TabsTrigger>
           <TabsTrigger value="deleted-schools">Deleted schools</TabsTrigger>

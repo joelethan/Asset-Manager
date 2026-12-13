@@ -110,8 +110,9 @@ const ViewAssessmentsTab: FC = () => {
                     {byStudentResult.overallLetterGrade}
                 </div>
             </div> */}
-            <form onSubmit={handleSubmit(onSubmit)}>
-                <div className="flex flex-row gap-4 items-end">
+            {/* Filters stay put; the table below takes the rest of the height and scrolls on its own */}
+            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col lg:h-full lg:min-h-0">
+                <div className="flex shrink-0 flex-row gap-4 items-end">
                     <div className="space-y-2 flex-1 min-w-0">
                         <Label htmlFor="yearId">Academic Year *</Label>
                         <Controller
@@ -242,9 +243,10 @@ const ViewAssessmentsTab: FC = () => {
                 )}
                 {/* Assessments Table */}
                 {!loading && !error && listAssessResult?.length > 0 && (
-                    <div className="mt-6 overflow-x-auto">
+                    // The list scrolls inside the page (header row stays put), not the whole page
+                    <div className="mt-6 max-h-[60vh] overflow-auto rounded-md border lg:max-h-none lg:flex-1 lg:min-h-0">
                         <table className="w-full text-left table-auto border-collapse">
-                            <thead>
+                            <thead className="sticky top-0 z-10">
                                 <tr className="bg-gray-100">
                                     <th className="px-3 py-2 text-sm font-medium">Subject</th>
                                     <th className="px-3 py-2 text-sm font-medium">Assessment Type</th>

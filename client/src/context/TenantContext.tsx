@@ -14,6 +14,8 @@ interface Tenant {
   billingEnabled?: boolean;
   /** The school splits classes into streams; set by the School Admin */
   usesStreams?: boolean;
+  /** Staff chat ("My Chats") is on for this school; set by the School Admin */
+  chatsEnabled?: boolean;
 }
 
 interface TenantContextType {
@@ -39,6 +41,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         role: m.schoolRole,
         billingEnabled: m.billingEnabled,
         usesStreams: m.usesStreams,
+        chatsEnabled: m.chatsEnabled,
       }));
       setTenants(derivedTenants);
       if (derivedTenants.length > 0 && !selectedTenant) {
@@ -51,6 +54,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           fresh &&
           (fresh.billingEnabled !== selectedTenant.billingEnabled ||
             fresh.usesStreams !== selectedTenant.usesStreams ||
+            fresh.chatsEnabled !== selectedTenant.chatsEnabled ||
             fresh.name !== selectedTenant.name ||
             fresh.institutionType !== selectedTenant.institutionType ||
             fresh.role !== selectedTenant.role)

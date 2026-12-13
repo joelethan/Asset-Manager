@@ -124,7 +124,7 @@ export const schoolsApi = {
   create: (data: unknown) => apiClient.post("/schools", data),
   get: (id: string) => apiClient.get(`/schools/${id}`),
   /** logoUrl: an image uploaded through Atom, or "" to remove it */
-  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean }) => apiClient.patch(`/schools/${id}`, data),
+  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean; chatsEnabled?: boolean }) => apiClient.patch(`/schools/${id}`, data),
   /** Support (SUPER_ADMIN) only: switch a school's billing module on or off */
   setBillingEnabled: (id: string, billingEnabled: boolean) => apiClient.patch(`/schools/${id}`, { billingEnabled }),
 };
@@ -173,6 +173,8 @@ export const classroomDefinitionsApi = {
   /** Split a class into streams: S1 + "East" -> "S1 East" */
   addStream: (id: string, streamName: string) => apiClient.post(`/classroom-definitions/${id}/streams`, { streamName }),
   renameStream: (id: string, streamName: string) => apiClient.patch(`/classroom-definitions/${id}`, { streamName }),
+  /** The teacher who manages the class (or stream); null clears it */
+  setClassTeacher: (id: string, teacherId: string | null) => apiClient.patch(`/classroom-definitions/${id}/class-teacher`, { teacherId }),
 };
 
 // Enrollments endpoints
@@ -219,6 +221,9 @@ export const studentsApi = {
     studentId: string,
     data: { fromEnrollmentId: string; toYearId: string; toDefinitionId: string; actionDate: string; narration?: string },
   ) => apiClient.post(`/students/${studentId}/${action}?schoolId=${schoolId}`, data),
+  /** Finish their level from its last class (e.g. Senior 4 = end of O-Level); history kept */
+  complete: (schoolId: string, studentId: string, data: { fromEnrollmentId: string; actionDate: string }) =>
+    apiClient.post(`/students/${studentId}/complete?schoolId=${schoolId}`, data),
   /** avatarUrl: a photo uploaded through Atom, or "" to remove it */
   updatePhoto: (studentId: string, avatarUrl: string) => apiClient.patch(`/students/${studentId}`, { avatarUrl }),
   studentDetails: (schoolId: string, studentNoOrRegNo: string) =>
@@ -238,6 +243,13 @@ export const subjectsApi = {
     apiClient.patch(`/schools/${schoolId}/subjects/${id}`, data),
   delete: (schoolId: string, id: string) =>
     apiClient.delete(`/schools/${schoolId}/subjects/${id}`),
+  /** Papers (assessment components) of a subject */
+  addPaper: (schoolId: string, subjectId: string, data: { name: string; code?: string; type: string }) =>
+    apiClient.post(`/schools/${schoolId}/subjects/${subjectId}/components`, data),
+  updatePaper: (schoolId: string, subjectId: string, paperId: string, data: { name?: string; code?: string; type?: string }) =>
+    apiClient.patch(`/schools/${schoolId}/subjects/${subjectId}/components/${paperId}`, data),
+  removePaper: (schoolId: string, subjectId: string, paperId: string) =>
+    apiClient.delete(`/schools/${schoolId}/subjects/${subjectId}/components/${paperId}`),
 };
 
 export const assessmentsApi = {
@@ -256,11 +268,17 @@ export const assessmentsApi = {
     apiClient.patch(`/schools/${schoolId}/assessments/${id}`, data),
   delete: (schoolId: string, id: string) =>
     apiClient.delete(`/schools/${schoolId}/assessments/${id}`),
+  /** Every student in the assessment's class with their mark (for entering and correcting marks) */
+  markSheet: (schoolId: string, id: string) =>
+    apiClient.get(`/schools/${schoolId}/assessments/${id}/mark-sheet`),
   getClassroomAssessments: (schoolId: string, yearId: string, termId: string, classroomDefinitionId: string) =>
     apiClient.get(`/schools/${schoolId}/assessments?yearId=${yearId}&termItemId=${termId}&definitionId=${classroomDefinitionId}`),
 };
 
 export const gradesApi = {
+  /** Create, correct or clear (score null) an assessment's marks, all or nothing */
+  saveMarks: (schoolId: string, data: { assessmentId: string; marks: { studentId: string; score: number | null; remarks?: string }[] }) =>
+    apiClient.post(`/schools/${schoolId}/grades/marks`, data),
   bulkCreate: (schoolId: string, data: unknown) =>
     apiClient.post(`/schools/${schoolId}/grades/bulk`, data),
   getStructure: (schoolId: string) =>
@@ -381,6 +399,11 @@ export const reportCardsApi = {
     termTemplateItemId: string;
   }) => apiClient.post(`/schools/${schoolId}/report-cards/download`, data),
 
+  /** A whole class's report cards in one PDF (all streams, or one stream) */
+  downloadForClass: (schoolId: string, yearId: string, termId: string, definitionId: string, stream?: string) =>
+    apiClient.download(
+      `/schools/${schoolId}/report-cards/by-class/pdf?yearId=${yearId}&termId=${termId}&definitionId=${definitionId}${stream ? `&stream=${encodeURIComponent(stream)}` : ""}`,
+    ),
   // Download PDF by student identity using the results endpoint
   downloadByIdentity: (
     schoolId: string,
@@ -527,6 +550,8 @@ export const subscriptionApi = {
 export interface PromotionDecision {
   studentId: string;
   action: "PROMOTE" | "RETAIN" | "COMPLETE";
+  /** Promote only: which stream of the next class (when it has streams) */
+  toDefinitionId?: string;
 }
 export interface PromotionPreview {
   fromYear: { id: string; name: string; start_date: string; end_date: string };
@@ -534,6 +559,10 @@ export interface PromotionPreview {
   /** PROMOTE: moves to nextClass. COMPLETE: last class of its level (e.g. Senior 4, Senior 6). */
   outcome: "PROMOTE" | "COMPLETE";
   nextClass: { id: string; name: string } | null;
+  /** Where promoted students can go: the next class's streams, or the class itself when it has none */
+  targets: { id: string; name: string; streamName: string | null }[];
+  /** Pre-chosen for everyone (same-named stream, or the class without streams); null = choose per student */
+  defaultTargetId: string | null;
   targetYears: { id: string; name: string; start_date: string; end_date: string }[];
   students: {
     studentId: string;

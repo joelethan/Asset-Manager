@@ -16,6 +16,7 @@ interface Profile {
     billingEnabled?: boolean;
     /** The school splits classes into streams (S1 East, S1 West) */
     usesStreams?: boolean;
+    chatsEnabled?: boolean;
   }>;
   [key: string]: any;
 }

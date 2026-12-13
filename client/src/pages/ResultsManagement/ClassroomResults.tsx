@@ -1,14 +1,18 @@
 import { useDefaultYearTerm, useSchoolYears } from "@/hooks/use-school-years";
 import { isActiveYear } from "@/lib/academic-years";
+import { useSessionState } from "@/hooks/use-session-state";
 import SubmitButton from "@/components/common/SubmitButton";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStructure } from "@/context/StructureContext";
+import { groupForPicking } from "@/lib/streams";
 import { useTenant } from "@/context/TenantContext";
-import { gradesApi } from "@/lib/api";
+import { gradesApi, reportCardsApi } from "@/lib/api";
+import { getTask, runTask, useTask, useTasksVersion } from "@/lib/pending-tasks";
 import { errorMessage } from "@/lib/chat-stream";
-import { AlertCircle, ClipboardList, Search, Users } from "lucide-react";
+import { AlertCircle, ClipboardList, FileDown, FileText, Loader2, Search, Users } from "lucide-react";
 import React, { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
@@ -21,8 +25,20 @@ const ClassroomResults: React.FC = () => {
         setByDefinitionResult
     } = useStructure();
     const { selectedTenant } = useTenant();
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    // Kept app-wide: leaving the page and coming back still shows a load or print in progress
+    const sid = selectedTenant?.id ?? "";
+    const loadTask = useTask(`results:by-class:load:${sid}`);
+    const isLoading = loadTask.busy;
+    const error = loadTask.error;
+    const printTask = useTask(`results:by-class:print:${sid}`);
+    useTasksVersion(); // per-student report cards below read their own task
+    /** Show one stream of the class ("" = all streams) */
+    const [streamFilter, setStreamFilter] = useState("");
+    /** Report cards: the whole class printing, or one student's (by id), and what went wrong */
+    const printingClass = printTask.busy;
+    const studentTaskKey = (studentId: string) => `results:report-card:${sid}:${studentId}`;
+    const [studentPrintError, setStudentPrintError] = useState<string | null>(null);
+    const printError = printTask.error ?? studentPrintError;
 
     // Same year list as every other page; start on the current year and term.
     const schoolYears = useSchoolYears(selectedTenant?.id);
@@ -33,12 +49,68 @@ const ClassroomResults: React.FC = () => {
         byDefinitionSelects?.termId,
         (v) => setByDefinitionSelects((prev: any) => ({ ...prev, termId: v })),
     );
+    // Whole classes: a class split into streams is listed once (its results cover all its streams)
+    const wholeClasses = groupForPicking((structure?.definitionsOptions ?? []) as any[]).map((g) => ({
+        id: g.key,
+        name: g.label,
+        streams: g.isStreams ? g.items.length : 0,
+    }));
+    const hasStreams = Array.isArray(byDefinitionResult?.results) && byDefinitionResult.results.some((r: any) => r.stream);
+    const streamNames: string[] = hasStreams
+        ? Array.from(new Set<string>(byDefinitionResult.results.map((r: any) => r.stream).filter(Boolean))).sort()
+        : [];
+    // A stream from a previously loaded class doesn't apply
+    const activeStream = streamNames.includes(streamFilter) ? streamFilter : "";
+    /** Save or open a PDF from the server; returns an error message, or null when it worked */
+    const handlePdf = async (res: Response, fallbackName: string, open: boolean): Promise<string | null> => {
+        if (!res.ok) return errorMessage(res, "Couldn't make the report card. Please try again.");
+        const name = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? fallbackName;
+        const url = URL.createObjectURL(await res.blob());
+        const a = document.createElement("a");
+        a.href = url;
+        if (open) { a.target = "_blank"; a.rel = "noopener noreferrer"; } else a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        return null;
+    };
+    const offline = "Couldn't reach the server. Check your connection and try again.";
+    const printClass = () => {
+        const sel = byDefinitionSelects ?? {};
+        setStudentPrintError(null);
+        return printTask.run(async () => {
+            try {
+                const res = await reportCardsApi.downloadForClass(schoolId, sel.yearId, sel.termId, sel.definitionId, activeStream || undefined);
+                return await handlePdf(res, "report-cards.pdf", false);
+            } catch {
+                return offline;
+            }
+        });
+    };
+    const printStudent = (student: any) => {
+        const sel = byDefinitionSelects ?? {};
+        printTask.setError(null);
+        setStudentPrintError(null);
+        return runTask(studentTaskKey(student.id), async () => {
+            try {
+                const res = await reportCardsApi.downloadByIdentity(schoolId, sel.yearId, sel.termId, student.student_no || student.reg_no);
+                const err = await handlePdf(res, "report-card.pdf", true);
+                if (err) setStudentPrintError(err);
+            } catch {
+                setStudentPrintError(offline);
+            }
+        });
+    };
+    const shownResults: any[] = Array.isArray(byDefinitionResult?.results)
+        ? byDefinitionResult.results.filter((r: any) => !activeStream || r.stream === activeStream)
+        : [];
     if (!selectedTenant) return null;
 
     const schoolId = selectedTenant.id;
     // Names for the selected class, year and term (for the messages below)
     const names = {
-        className: (structure?.definitionsOptions as any[] | undefined)?.find((d) => String(d.id) === byDefinitionSelects?.definitionId)?.name ?? "this class",
+        className: wholeClasses.find((d) => d.id === byDefinitionSelects?.definitionId)?.name ?? "this class",
         yearName: (structure?.years as any[] | undefined)?.find((y) => String(y.id) === byDefinitionSelects?.yearId)?.name ?? "this year",
         termName: (structure?.terms as any[] | undefined)?.find((t) => String(t.id) === byDefinitionSelects?.termId)?.name ?? "this term",
     };
@@ -65,34 +137,36 @@ const ClassroomResults: React.FC = () => {
         return () => subscription.unsubscribe();
     }, [watch, setByDefinitionSelects]);
 
-    const onSubmit = async (data: any) => {
-        setIsLoading(true);
-        setByDefinitionResult(null);
-        setError(null);
+    // The results go into shared state, so they arrive even if the page was left meanwhile
+    const onSubmit = (data: any) => {
         setByDefinitionSelects((prev: any) => ({ ...prev, ...data }));
-        try {
-            // Replace with correct API call for classroom results
-            const response = await gradesApi.resultsByClassroom(
-                schoolId,
-                data.yearId,
-                data.termId,
-                data.definitionId
-            );
-            if (!response.ok) {
-                setError(await errorMessage(response, "Couldn't load the results. Please try again."));
+        return loadTask.run(async () => {
+            setByDefinitionResult(null);
+            try {
+                const response = await gradesApi.resultsByClassroom(schoolId, data.yearId, data.termId, data.definitionId);
+                if (!response.ok) {
+                    setByDefinitionResult({});
+                    return await errorMessage(response, "Couldn't load the results. Please try again.");
+                }
+                setByDefinitionResult(await response.json());
+            } catch {
                 setByDefinitionResult({});
-                return;
+                return "Couldn't load the results. Check your connection and try again.";
             }
-            const results = await response.json();
-            setByDefinitionResult(results);
-        } catch (error) {
-            console.error("Failed to fetch classroom results:", error);
-            setError("Couldn't load the results. Check your connection and try again.");
-            setByDefinitionResult({});
-        } finally {
-            setIsLoading(false);
-        }
+        });
     };
+
+    // Loads by itself once year, term and class are picked (and again when one changes); coming
+    // back to the page shows the results already loaded instead of fetching them again
+    const sel = byDefinitionSelects ?? {};
+    const wantKey = sel.yearId && sel.termId && sel.definitionId ? `${schoolId}|${sel.yearId}|${sel.termId}|${sel.definitionId}` : "";
+    const [loadedKey, setLoadedKey] = useSessionState(`atom:results:by-class:loaded:${schoolId}`, "");
+    React.useEffect(() => {
+        if (!wantKey || wantKey === loadedKey || loadTask.busy) return;
+        setLoadedKey(wantKey);
+        void onSubmit({ yearId: sel.yearId, termId: sel.termId, definitionId: sel.definitionId });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wantKey]);
 
     return (
         <Card className="border-slate-200">
@@ -165,12 +239,15 @@ const ClassroomResults: React.FC = () => {
                                         <SelectValue placeholder="Select classroom" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {structure?.definitionsOptions && structure.definitionsOptions.length > 0 ? (
-                                            structure.definitionsOptions.map(term => (
-                                                <SelectItem key={term.id} value={term.id}>{term.name}</SelectItem>
+                                        {wholeClasses.length > 0 ? (
+                                            wholeClasses.map((c) => (
+                                                <SelectItem key={c.id} value={c.id}>
+                                                    {c.name}
+                                                    {c.streams > 1 && <span className="ml-1.5 text-slate-500">· {c.streams} streams</span>}
+                                                </SelectItem>
                                             ))
                                         ) : (
-                                            <div className="px-4 py-2 text-sm text-gray-500">No terms available</div>
+                                            <div className="px-4 py-2 text-sm text-gray-500">No classes available</div>
                                         )}
                                     </SelectContent>
                                 </Select>
@@ -178,7 +255,7 @@ const ClassroomResults: React.FC = () => {
                         />
                         {errors.definitionId && <p className="text-sm text-red-500">{errors.definitionId.message as string}</p>}
                     </div>
-                    <SubmitButton text="Load" loading={isLoading} />
+                    <SubmitButton text="Reload" loading={isLoading} />
                 </div>
             </form>
 
@@ -228,12 +305,44 @@ const ClassroomResults: React.FC = () => {
                 Array.isArray(byDefinitionResult.results) &&
                 byDefinitionResult.results.length > 0 && (
                     <div className="px-6 pb-6">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                        {streamNames.length > 1 ? (
+                            <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Show stream">
+                                <span className="text-slate-500">Show:</span>
+                                {["", ...streamNames].map((st) => (
+                                    <Button
+                                        key={st || "all"}
+                                        type="button"
+                                        size="sm"
+                                        variant={activeStream === st ? "default" : "outline"}
+                                        onClick={() => setStreamFilter(st)}
+                                    >
+                                        {st || "All streams"}
+                                        <span className="ml-1.5 opacity-70">
+                                            {st ? byDefinitionResult.results.filter((r: any) => r.stream === st).length : byDefinitionResult.results.length}
+                                        </span>
+                                    </Button>
+                                ))}
+                            </div>
+                        ) : <span />}
+                            <Button type="button" onClick={printClass} disabled={printingClass} aria-busy={printingClass}>
+                                {printingClass ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
+                                {printingClass
+                                    ? `Making ${shownResults.length} report cards…`
+                                    : `Report cards${activeStream ? ` · ${activeStream}` : ""} (${shownResults.length})`}
+                            </Button>
+                        </div>
+                        {printError && (
+                            <p className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{printError}</p>
+                        )}
                         <div className="overflow-x-auto">
                             <table className="w-full text-left table-auto border-collapse">
                                 <thead>
                                     <tr className="bg-gray-100">
+                                        <th className="px-1 py-2 text-sm font-medium"><span className="sr-only">Report card</span></th>
                                         <th className="px-3 py-2 text-sm font-medium">Student</th>
                                         <th className="px-3 py-2 text-sm font-medium">Reg No</th>
+                                        {hasStreams && <th className="px-3 py-2 text-sm font-medium">Stream</th>}
                                         {byDefinitionResult.assessments.map((assessment: any) => (
                                             <th key={assessment.id} className="px-3 py-2 text-sm font-medium">
                                                 {`${assessment?.component?.subject?.name}: ${assessment?.component?.name}` || "-"} <span className="font-normal">({assessment.name})</span>
@@ -242,12 +351,26 @@ const ClassroomResults: React.FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {byDefinitionResult.results.map((result: any) => (
+                                    {shownResults.map((result: any) => (
                                         <tr key={result.student.id} className="border-t">
+                                            <td className="px-1 py-2">
+                                                <Button
+                                                    type="button"
+                                                    size="icon"
+                                                    variant="ghost"
+                                                    title="Open report card"
+                                                    aria-label={`Report card for ${result.student.first_name} ${result.student.last_name}`}
+                                                    onClick={() => printStudent(result.student)}
+                                                    disabled={getTask(studentTaskKey(result.student.id)).busy || !(result.student.student_no || result.student.reg_no)}
+                                                >
+                                                    {getTask(studentTaskKey(result.student.id)).busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                                                </Button>
+                                            </td>
                                             <td className="px-3 py-2 text-sm font-medium">
                                                 {result.student.first_name} {result.student.last_name}
                                             </td>
                                             <td className="px-3 py-2 text-sm">{result.student.reg_no || result.student.student_no || result.student.id}</td>
+                                            {hasStreams && <td className="px-3 py-2 text-sm">{result.stream ?? "—"}</td>}
                                             {byDefinitionResult.assessments.map((assessment: any) => {
                                                 // Find grade for this student and assessment
                                                 const grade = result.grades?.find((g: any) => g.assessment?.id === assessment.id);
@@ -256,7 +379,7 @@ const ClassroomResults: React.FC = () => {
                                                         {grade ? (
                                                             <div>
                                                                 <div>Score: {grade.score}</div>
-                                                                <div>%: {grade.percentage}</div>
+                                                                {/* <div>%: {grade.percentage}</div> */}
                                                                 <div>Grade: {grade.letter_grade}</div>
                                                                 <div className="text-xs text-gray-500">{grade.remarks ?? ""}</div>
                                                             </div>

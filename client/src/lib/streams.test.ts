@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { classesWithStreams, enrollableClasses, streamsOf } from "./streams";
+import { classesWithStreams, enrollableClasses, groupForPicking, streamsOf } from "./streams";
 
 const classes = [
   { id: "s1", name: "S1", parent_id: null },
@@ -24,5 +24,22 @@ describe("class streams", () => {
       classesWithStreams(classes).map(({ cls, streams }) => [cls.id, streams.map((s) => s.id)]),
       [["s1", ["s1e"]], ["s2", []], ["s3", []]],
     );
+  });
+});
+
+describe("groupForPicking", () => {
+  const list = [
+    { id: "s1", name: "S1", parent_id: null },
+    { id: "e", name: "S2 East", parent_id: "s2", stream_name: "East" },
+    { id: "w", name: "S2 West", parent_id: "s2", stream_name: "West" },
+    { id: "s3", name: "S3", parent_id: null },
+  ];
+  it("puts streams under their class, named after it, keeping order", () => {
+    const g = groupForPicking(list);
+    assert.deepEqual(g.map((x) => [x.label, x.isStreams, x.items.map((i) => i.id)]), [
+      ["S1", false, ["s1"]],
+      ["S2", true, ["e", "w"]],
+      ["S3", false, ["s3"]],
+    ]);
   });
 });
