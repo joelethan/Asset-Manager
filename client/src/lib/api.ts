@@ -124,7 +124,7 @@ export const schoolsApi = {
   create: (data: unknown) => apiClient.post("/schools", data),
   get: (id: string) => apiClient.get(`/schools/${id}`),
   /** logoUrl: an image uploaded through Atom, or "" to remove it */
-  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string }) => apiClient.patch(`/schools/${id}`, data),
+  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean }) => apiClient.patch(`/schools/${id}`, data),
   /** Support (SUPER_ADMIN) only: switch a school's billing module on or off */
   setBillingEnabled: (id: string, billingEnabled: boolean) => apiClient.patch(`/schools/${id}`, { billingEnabled }),
 };
@@ -170,6 +170,9 @@ export const classroomDefinitionsApi = {
     apiClient.patch(`/classroom-definitions/${id}`, data),
   delete: (schoolId: string, id: string) =>
     apiClient.delete(`/classroom-definitions/${id}`),
+  /** Split a class into streams: S1 + "East" -> "S1 East" */
+  addStream: (id: string, streamName: string) => apiClient.post(`/classroom-definitions/${id}/streams`, { streamName }),
+  renameStream: (id: string, streamName: string) => apiClient.patch(`/classroom-definitions/${id}`, { streamName }),
 };
 
 // Enrollments endpoints

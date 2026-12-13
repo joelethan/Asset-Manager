@@ -17,7 +17,10 @@ import { useEnrollStudent } from "@/hooks/use-enrollments";
 import { useStudents } from "@/hooks/use-students";
 import { useToast } from "@/hooks/use-toast";
 import { classroomDefinitionsApi } from "@/lib/api";
-import { AlertCircle, CheckCircle2, Edit2, Loader2, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Edit2, Loader2, Plus, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { classesWithStreams, enrollableClasses } from "@/lib/streams";
+import { errorMessage } from "@/lib/chat-stream";
 import { FormEvent, useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 
@@ -27,6 +30,10 @@ interface ClassroomDefinition {
   name: string;
   level: string;
   ordinal?: number;
+  /** Streams: the class this stream belongs to, and the stream's own name ("East") */
+  parent_id?: string | null;
+  stream_name?: string | null;
+  is_archived?: boolean;
 }
 
 interface AcademicYear {
@@ -196,12 +203,51 @@ export default function Classes() {
     }
   };
 
+  // Streams (when the school uses them): add a stream to a class, or rename one
+  const usesStreams = !!selectedTenant?.usesStreams;
+  const [streamDialog, setStreamDialog] = useState<
+    { mode: "add"; cls: ClassroomDefinition } | { mode: "rename"; stream: ClassroomDefinition; parentName: string } | null
+  >(null);
+  const [streamName, setStreamName] = useState("");
+  const [savingStream, setSavingStream] = useState(false);
+  const openAddStream = (cls: ClassroomDefinition) => {
+    setStreamName("");
+    setStreamDialog({ mode: "add", cls });
+  };
+  const openRenameStream = (stream: ClassroomDefinition) => {
+    setStreamName(stream.stream_name ?? "");
+    const parentName = classrooms.find((c: ClassroomDefinition) => c.id === stream.parent_id)?.name ?? "";
+    setStreamDialog({ mode: "rename", stream, parentName });
+  };
+  const saveStream = async () => {
+    if (!streamDialog || !streamName.trim()) return;
+    setSavingStream(true);
+    try {
+      const res =
+        streamDialog.mode === "add"
+          ? await classroomDefinitionsApi.addStream(streamDialog.cls.id, streamName.trim())
+          : await classroomDefinitionsApi.renameStream(streamDialog.stream.id, streamName.trim());
+      if (!res.ok) {
+        toast({ title: "Couldn't save the stream", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+        return;
+      }
+      toast({ title: streamDialog.mode === "add" ? "Stream added" : "Stream renamed" });
+      setStreamDialog(null);
+      loadData();
+    } finally {
+      setSavingStream(false);
+    }
+  };
+  const streamPrefix =
+    streamDialog?.mode === "add" ? streamDialog.cls.name : streamDialog?.mode === "rename" ? streamDialog.parentName : "";
+
   const handleDeleteClassroom = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this classroom?")) return;
+    const target = classrooms.find((c: ClassroomDefinition) => c.id === id);
+    if (!confirm(target?.parent_id ? `Remove the stream ${target.name}?` : "Are you sure you want to delete this classroom?")) return;
 
     try {
       const res = await classroomDefinitionsApi.delete(schoolId, id);
-      if (!res.ok) throw new Error("Failed to delete classroom");
+      if (!res.ok) throw new Error(await errorMessage(res, "Failed to delete classroom"));
 
       toast({
         title: "Success",
@@ -303,21 +349,48 @@ export default function Classes() {
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-[400px] overflow-y-auto pr-2">
-                      {classrooms.map((classroom) => (
-                        <div key={classroom.id} className="p-4 border border-slate-200 rounded-lg hover:bg-slate-50 flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-semibold text-slate-900">{classroom.name}</h4>
-                            <span className="text-xs bg-slate-100 px-2 py-1 rounded text-slate-600">{classroom.level}</span>
-                            <span className="text-xs bg-slate-200 px-2 py-1 rounded text-slate-700">#{classroom.ordinal}</span>
+                      {classesWithStreams(classrooms as ClassroomDefinition[]).map(({ cls: classroom, streams }) => (
+                        <div key={classroom.id} className="border border-slate-200 rounded-lg">
+                          <div className="p-4 hover:bg-slate-50 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <h4 className="font-semibold text-slate-900">{classroom.name}</h4>
+                              <span className="text-xs bg-slate-100 px-2 py-1 rounded text-slate-600">{classroom.level}</span>
+                              <span className="text-xs bg-slate-200 px-2 py-1 rounded text-slate-700">#{classroom.ordinal}</span>
+                              {streams.length > 0 && (
+                                <span className="text-xs text-slate-500">{streams.length} stream{streams.length === 1 ? "" : "s"}</span>
+                              )}
+                            </div>
+                            {canManage && <div className="flex gap-2">
+                              {usesStreams && (
+                                <Button size="sm" variant="ghost" onClick={() => openAddStream(classroom)} className="h-8" title="Add a stream">
+                                  <Plus className="h-3.5 w-3.5 mr-1" /> Stream
+                                </Button>
+                              )}
+                              <Button size="sm" variant="ghost" onClick={() => handleEditClassroom(classroom)} className="h-8">
+                                <Edit2 className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button size="sm" variant="ghost" className="text-destructive h-8" onClick={() => handleDeleteClassroom(classroom.id)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>}
                           </div>
-                          {canManage && <div className="flex gap-2">
-                            <Button size="sm" variant="ghost" onClick={() => handleEditClassroom(classroom)} className="h-8">
-                              <Edit2 className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button size="sm" variant="ghost" className="text-destructive h-8" onClick={() => handleDeleteClassroom(classroom.id)}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>}
+                          {usesStreams && streams.length > 0 && (
+                            <ul className="border-t border-slate-100 bg-slate-50/60">
+                              {streams.map((stream) => (
+                                <li key={stream.id} className="flex items-center justify-between py-2 pl-8 pr-4 text-sm">
+                                  <span className="text-slate-700">{stream.name}</span>
+                                  {canManage && <div className="flex gap-2">
+                                    <Button size="sm" variant="ghost" onClick={() => openRenameStream(stream)} className="h-7" title="Rename stream">
+                                      <Edit2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button size="sm" variant="ghost" className="text-destructive h-7" onClick={() => handleDeleteClassroom(stream.id)} title="Remove stream">
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </div>}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -459,7 +532,7 @@ export default function Classes() {
                           <SelectValue placeholder="Choose a classroom" />
                         </SelectTrigger>
                         <SelectContent>
-                          {classrooms.map((classroom: any) => (
+                          {enrollableClasses(classrooms as ClassroomDefinition[]).map((classroom: any) => (
                             <SelectItem key={classroom.id} value={classroom.id}>
                               {classroom.name}
                             </SelectItem>
@@ -506,6 +579,46 @@ export default function Classes() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={!!streamDialog} onOpenChange={(o) => !o && !savingStream && setStreamDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{streamDialog?.mode === "add" ? `Add a stream to ${streamPrefix}` : "Rename stream"}</DialogTitle>
+            <DialogDescription>
+              {streamDialog?.mode === "add"
+                ? "Students are enrolled into a stream once a class has streams. Each stream has its own results and class position."
+                : "The stream keeps its students and results."}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveStream();
+            }}
+          >
+            <Label htmlFor="stream-name">Stream name</Label>
+            <Input
+              id="stream-name"
+              autoFocus
+              maxLength={30}
+              value={streamName}
+              onChange={(e) => setStreamName(e.target.value)}
+              placeholder="e.g. East, West, A or B"
+            />
+            {streamName.trim() && (
+              <p className="text-xs text-slate-500">Full name: {streamPrefix} {streamName.trim()}</p>
+            )}
+          </form>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setStreamDialog(null)} disabled={savingStream}>Cancel</Button>
+            <Button onClick={saveStream} disabled={savingStream || !streamName.trim()}>
+              {savingStream && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {streamDialog?.mode === "add" ? "Add stream" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }

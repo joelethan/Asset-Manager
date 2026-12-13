@@ -11,6 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useTenant } from "@/context/TenantContext";
 import { useToast } from "@/hooks/use-toast";
 import { schoolsApi } from "@/lib/api";
+import { Switch } from "@/components/ui/switch";
+import { useProfile } from "@/context/ProfileContext";
 import { errorMessage } from "@/lib/chat-stream";
 
 interface SchoolDetails {
@@ -25,6 +27,8 @@ interface SchoolDetails {
   currency: string;
   time_zone: string;
   institution_type: string;
+  /** Classes are split into streams (S1 East, S1 West) */
+  uses_streams?: boolean;
   created_at: string;
 }
 
@@ -71,6 +75,24 @@ export default function SchoolProfile() {
       return body?.data ?? body;
     },
   });
+
+  const { refreshProfile } = useProfile();
+  const [savingStreams, setSavingStreams] = useState(false);
+  const saveStreams = async (on: boolean) => {
+    setSavingStreams(true);
+    try {
+      const res = await schoolsApi.update(schoolId!, { usesStreams: on });
+      if (!res.ok) {
+        toast({ title: "Couldn't change streams", description: await errorMessage(res, "Please try again."), variant: "destructive" });
+        return;
+      }
+      queryClient.setQueryData<SchoolDetails>(["school", schoolId], (old) => (old ? { ...old, uses_streams: on } : old));
+      await refreshProfile(); // the rest of the app (Classes page) follows the new setting
+      toast({ title: on ? "Streams turned on" : "Streams turned off", description: on ? "Add streams to your classes on the Classes page." : undefined });
+    } finally {
+      setSavingStreams(false);
+    }
+  };
 
   const [form, setForm] = useState<Form | null>(null);
   const [saving, setSaving] = useState(false);
@@ -140,7 +162,8 @@ export default function SchoolProfile() {
     <AppLayout title="School profile" description="Your school's logo and details, as they appear on receipts and documents." breadcrumbs={[{ label: "School profile" }]}>
       {/* Details on the left; logo and account facts beside it (stacked on small screens) */}
       <div className="grid items-start gap-6 lg:grid-cols-3">
-      <Card className="border-slate-200 lg:col-span-2">
+      <div className="space-y-6 lg:col-span-2">
+      <Card className="border-slate-200">
         <CardHeader>
           <CardTitle>School details</CardTitle>
           <CardDescription>Printed on receipts, report cards and statements.</CardDescription>
@@ -180,6 +203,34 @@ export default function SchoolProfile() {
           )}
         </CardContent>
       </Card>
+      <Card className="border-slate-200">
+        <CardHeader>
+          <CardTitle>Classes</CardTitle>
+          <CardDescription>How your school organises its classes.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading || !school ? (
+            <Skeleton className="h-12 w-full" />
+          ) : (
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <Label htmlFor="uses-streams" className="text-sm font-medium text-slate-900">This school uses streams</Label>
+                <p className="mt-1 text-sm text-slate-500">
+                  Split a class into streams, such as S1 East and S1 West. Each stream has its own students, results and
+                  class position. You add streams on the Classes page.
+                </p>
+              </div>
+              <Switch
+                id="uses-streams"
+                checked={!!school.uses_streams}
+                disabled={savingStreams}
+                onCheckedChange={saveStreams}
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      </div>
       <div className="space-y-6">
       <Card className="border-slate-200">
         <CardHeader>

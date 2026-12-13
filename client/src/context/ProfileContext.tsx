@@ -14,6 +14,8 @@ interface Profile {
     institutionType?: string;
     /** Billing (school fees) is on for this school; set by Atom support */
     billingEnabled?: boolean;
+    /** The school splits classes into streams (S1 East, S1 West) */
+    usesStreams?: boolean;
   }>;
   [key: string]: any;
 }

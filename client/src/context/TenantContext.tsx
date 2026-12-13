@@ -12,6 +12,8 @@ interface Tenant {
   role?: string;
   /** Billing (school fees) is on for this school; set by Atom support */
   billingEnabled?: boolean;
+  /** The school splits classes into streams; set by the School Admin */
+  usesStreams?: boolean;
 }
 
 interface TenantContextType {
@@ -36,6 +38,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         institutionType: m.institutionType,
         role: m.schoolRole,
         billingEnabled: m.billingEnabled,
+        usesStreams: m.usesStreams,
       }));
       setTenants(derivedTenants);
       if (derivedTenants.length > 0 && !selectedTenant) {
@@ -47,6 +50,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         if (
           fresh &&
           (fresh.billingEnabled !== selectedTenant.billingEnabled ||
+            fresh.usesStreams !== selectedTenant.usesStreams ||
             fresh.name !== selectedTenant.name ||
             fresh.institutionType !== selectedTenant.institutionType ||
             fresh.role !== selectedTenant.role)
