@@ -18,6 +18,7 @@ interface Year {
   status?: string;
   start_date: string;
   end_date: string;
+  terms?: Array<{ id: string; name: string; start_date: string; end_date: string }>;
 }
 interface ClassDef {
   id: string;
@@ -37,11 +38,19 @@ const readLastClass = (schoolId: string) => {
 };
 
 const ymd = (d: string | Date) => new Date(d).toISOString().slice(0, 10);
-/** The day enrolment starts: today if it's within the year, else the year's first day */
+/**
+ * The day enrolment starts. During the year: the start of the current term (or, in a holiday,
+ * the next one), so the student counts in that term's marks, report cards and fees. Otherwise
+ * the year's first day.
+ */
 const startFor = (y?: Year) => {
   if (!y) return "";
   const now = Date.now();
-  return +new Date(y.start_date) <= now && now <= +new Date(y.end_date) ? ymd(new Date()) : ymd(y.start_date);
+  if (+new Date(y.start_date) <= now && now <= +new Date(y.end_date)) {
+    const term = y.terms?.find((t) => now <= +new Date(t.end_date));
+    return term ? ymd(term.start_date) : ymd(new Date());
+  }
+  return ymd(y.start_date);
 };
 
 export interface EnrollResult {

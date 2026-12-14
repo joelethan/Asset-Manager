@@ -256,9 +256,10 @@ const StudentResults: React.FC = () => {
                         {reportTask.error && (
                             <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{reportTask.error}</p>
                         )}
-                        <div className="overflow-x-auto">
+                        {/* Only the table scrolls; its header stays in view */}
+                        <div className="max-h-[60vh] overflow-auto overscroll-contain rounded-md border">
                             <table className="w-full text-left table-auto border-collapse">
-                                <thead>
+                                <thead className="sticky top-0 z-10">
                                     <tr className="bg-gray-100">
                                         <th className="px-3 py-2 text-sm font-medium">Subject</th>
                                         <th className="px-3 py-2 text-sm font-medium">Assessment Type</th>
@@ -269,8 +270,12 @@ const StudentResults: React.FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {byStudentResult.grades.map((g: any, i: number) => {
-                                        // console.log('Rendering grade row:', g);
+                                    {/* Same subject together (then paper, then date), so a subject's assessments follow each other */}
+                                    {[...byStudentResult.grades].sort((a: any, b: any) =>
+                                        String(a.assessment?.component?.subject?.name ?? '').localeCompare(String(b.assessment?.component?.subject?.name ?? '')) ||
+                                        String(a.assessment?.component?.name ?? '').localeCompare(String(b.assessment?.component?.name ?? '')) ||
+                                        (+new Date(a.assessment?.date ?? 0) - +new Date(b.assessment?.date ?? 0))
+                                    ).map((g: any, i: number) => {
                                         return (
                                             <tr key={i} className="border-t">
                                                 <td className="px-3 py-2 text-sm">{g.assessment?.component?.subject?.name} ({g.assessment?.component?.name || '-'})</td>

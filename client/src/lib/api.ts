@@ -19,6 +19,16 @@ function announceBlock(res: Response) {
     .catch(() => undefined);
 }
 
+/** Fired when the server no longer accepts the signed-in session (ProfileProvider signs out). */
+export const SESSION_EXPIRED_EVENT = "atom:session-expired";
+// Sign-in screens get 401 for wrong passwords; that's not an expired session.
+const AUTH_FORMS = /^\/auth\/(login|logout|register|forgot-password|reset-password|resend-verification|verify-email)/;
+function checkSession(endpoint: string, res: Response, sentToken: string | null) {
+  if (res.status === 401 && sentToken && !AUTH_FORMS.test(endpoint) && typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+}
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL as string) || "http://localhost:3000/api";
 
 export const apiClient = {
@@ -39,6 +49,7 @@ export const apiClient = {
       credentials: "include",
     });
     if (res.status === 403) announceBlock(res);
+    checkSession(endpoint, res, token);
     return res;
   },
 
@@ -49,7 +60,7 @@ export const apiClient = {
   async download(endpoint: string) {
     const url = `${baseUrl}${endpoint}`;
     const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-    return fetch(url, {
+    const res = await fetch(url, {
       method: "GET",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -57,6 +68,8 @@ export const apiClient = {
       },
       credentials: "include",
     });
+    checkSession(endpoint, res, token);
+    return res;
   },
 
   async post(endpoint: string, data?: unknown) {
@@ -71,7 +84,7 @@ export const apiClient = {
   async postForm(endpoint: string, formData: FormData) {
     const url = `${baseUrl}${endpoint}`;
     const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
-    return fetch(url, {
+    const res = await fetch(url, {
       method: "POST",
       body: formData,
       headers: {
@@ -80,6 +93,8 @@ export const apiClient = {
       },
       credentials: "include",
     });
+    checkSession(endpoint, res, token);
+    return res;
   },
 
   async patch(endpoint: string, data?: unknown) {
@@ -110,6 +125,8 @@ export const authApi = {
   logout: () => apiClient.post("/auth/logout"),
   // Request the server to resend the email verification link for the current user
   resendVerification: () => apiClient.post("/auth/resend-verification"),
+  /** For people who can't sign in until they verify; same answer whether or not the account exists. */
+  resendVerificationByEmail: (email: string) => apiClient.post("/auth/resend-verification/by-email", { email }),
   forgotPassword: (email: string) =>
     apiClient.post("/auth/forgot-password", { email }),
   resetPassword: (token: string, newPassword: string, legalDocumentIds?: string[]) =>
@@ -155,7 +172,10 @@ export const academicYearsApi = {
 
 // Terms endpoints
 export const termsApi = {
-  list: (yearId: string) => apiClient.get(`/academic-years/${yearId}/terms`),
+  list: (yearId: string) => apiClient.get(`/years/${yearId}/terms`),
+  /** Sets one term's dates in a year; the year's dates follow its first and last terms. */
+  update: (yearId: string, termId: string, data: { startDate: string; endDate: string }) =>
+    apiClient.patch(`/years/${yearId}/terms/${termId}`, data),
 };
 
 // Classroom Definitions endpoints

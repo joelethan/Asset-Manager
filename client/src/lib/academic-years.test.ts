@@ -42,18 +42,24 @@ test("termsOfYear keeps the year's template, in order", () => {
   assert.deepEqual(termsOfYear(terms, undefined), []);
 });
 
-test("current term: the one running today, by month and day, any year", () => {
+test("current term: the one running today", () => {
   const ts = termsOfYear(terms, Y26);
   assert.equal(currentTermOf(ts, now)?.id, "t2");
-  assert.equal(currentTermOf(ts, new Date("2031-10-10"))?.id, "t3");
 });
-test("current term: else the first", () => {
+test("current term: in a holiday the next one; before the year the first; after it the last", () => {
   const ts = termsOfYear(terms, Y26);
+  assert.equal(currentTermOf(ts, new Date("2026-05-10"))?.id, "t2");
   assert.equal(currentTermOf(ts, new Date("2026-01-10"))?.id, "t1");
+  assert.equal(currentTermOf(ts, new Date("2026-12-10"))?.id, "t3");
   assert.equal(currentTermOf([], now), undefined);
 });
-test("current term: a term running over New Year", () => {
-  assert.equal(currentTermOf([{ id: "a", start_date: "2026-03-01", end_date: "2026-04-01" }, { id: "w", start_date: "2026-12-01", end_date: "2027-01-31" }], new Date("2027-01-05"))?.id, "w");
+test("current term: terms without dates give the first", () => {
+  assert.equal(currentTermOf([{ id: "a" }, { id: "b" }], now)?.id, "a");
+});
+test("termsOfYear prefers the year's own dated terms", () => {
+  const year = { ...Y27, terms: [{ id: "b", ordinal: 2, end_date: "2027-08-01" }, { id: "a", ordinal: 1, end_date: "2027-04-01" }] };
+  assert.deepEqual(termsOfYear(terms, year).map((t) => t.id), ["a", "b"]);
+  assert.equal(currentTermOf(termsOfYear(terms, year), new Date("2027-05-01"))?.id, "b");
 });
 test("validTermId keeps a term of the year, otherwise the current one", () => {
   const ts = termsOfYear(terms, Y26);

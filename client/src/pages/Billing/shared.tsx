@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStructure } from "@/context/StructureContext";
 import { readApiError } from "@/lib/money";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
 
@@ -61,11 +61,18 @@ export function Feedback({ kind, message }: { kind: "error" | "success"; message
 }
 
 export function FilterSelect({
-  label, value, onChange, items, disabled,
-}: { label: string; value: string; onChange: (v: string) => void; items: { value: string; label: ReactNode }[]; disabled?: boolean }) {
+  label, value, onChange, items, disabled, loading,
+}: {
+  label: string; value: string; onChange: (v: string) => void; items: { value: string; label: ReactNode }[]; disabled?: boolean;
+  /** Shows a spinner beside the label while what the select depends on is loading. */
+  loading?: boolean;
+}) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs text-slate-500">{label}</Label>
+      <Label className="flex items-center gap-1.5 text-xs text-slate-500">
+        {label}
+        {loading && <Loader2 className="h-3 w-3 animate-spin" aria-label="Loading" />}
+      </Label>
       <Select value={value} onValueChange={onChange} disabled={disabled}>
         <SelectTrigger><SelectValue placeholder={label} /></SelectTrigger>
         <SelectContent>

@@ -14,7 +14,6 @@ import { registerFormSchema, type RegisterFormValues } from "@/lib/schemas";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { authApi } from "@/lib/api";
-import { useProfile } from "@/context/ProfileContext";
 import { AlertCircle } from "lucide-react";
 
 interface ErrorDetail {
@@ -27,7 +26,6 @@ export default function Register() {
   const [, navigate] = useLocation();
   const [isLoading, setIsLoading] = useState(false);
   const [serverErrors, setServerErrors] = useState<(ErrorDetail | string)[]>([]);
-  const { setProfile, setIsAuthenticated } = useProfile();
   // Self-registered admins accept the user-level terms here; the school's come on Create School
   const userTerms = useUserLegalDocuments();
   const [acceptsTerms, setAcceptsTerms] = useState(false);
@@ -82,32 +80,12 @@ export default function Register() {
         return;
       }
 
-      // Save access token
-      if (data.access_token) {
-        try {
-          localStorage.setItem("access_token", data.access_token);
-        } catch { }
-      }
-
-      // Fetch profile and store in context
-      try {
-        const profileRes = await authApi.profile();
-        if (profileRes.ok) {
-          const profile = await profileRes.json();
-          try {
-            setProfile(profile);
-            setIsAuthenticated(true);
-          } catch { }
-        }
-      } catch { }
-
+      // No sign-in yet: the account has to be verified from the emailed link first.
       toast({
-        title: "Success",
-        description: "Your account has been created successfully. Welcome!",
+        title: "Account created",
+        description: "Check your email for the link to verify your account, then sign in.",
       });
-
-      // Redirect to create school if the user has no memberships yet
-      navigate("/schools-create");
+      navigate(`/login?registered=1&email=${encodeURIComponent(values.email)}`);
     } catch (error) {
       const errorMsg = "An unexpected error occurred. Please try again later." + (error instanceof Error ? ` (${error.message})` : "");
       setServerErrors([errorMsg]);

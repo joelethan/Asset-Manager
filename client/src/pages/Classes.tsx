@@ -31,7 +31,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { classesWithStreams, enrollableClasses } from "@/lib/streams";
 import { errorMessage } from "@/lib/chat-stream";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 
 interface ClassroomDefinition {
@@ -113,8 +113,24 @@ export default function Classes() {
   const enrollStudent = useEnrollStudent();
 
   // Enrol into the school's current year (same rule as every other page)
-  const { currentYearId } = useSchoolYears(schoolId);
+  const { currentYearId, currentYear, currentTermFor } = useSchoolYears(schoolId);
   const yearId = currentYearId || null;
+
+  // Default start date: during the year, the current term's start (so the student counts in that
+  // term's marks, report cards and fees); otherwise the year's first day.
+  const defaultStartDate = useMemo(() => {
+    const today = new Date().toISOString().split("T")[0];
+    if (!currentYear?.start_date || !currentYear?.end_date) return today;
+    const now = Date.now();
+    const day = (d: string | Date) => new Date(d).toISOString().split("T")[0];
+    if (now < +new Date(currentYear.start_date) || now > +new Date(currentYear.end_date)) return day(currentYear.start_date);
+    const term = currentTermFor(currentYear.id);
+    return term?.start_date ? day(term.start_date) : today;
+  }, [currentYear, currentTermFor]);
+  const startDateTouched = useRef(false);
+  useEffect(() => {
+    if (!startDateTouched.current) setEnrollmentForm((f) => ({ ...f, startDate: defaultStartDate }));
+  }, [defaultStartDate]);
 
   const students = Array.isArray(studentsData) ? studentsData : studentsData?.data ?? [];
 
@@ -394,7 +410,8 @@ export default function Classes() {
       });
 
       setSelectedStudentForEnrollment("");
-      setEnrollmentForm({ studentId: "", definitionId: "", startDate: new Date().toISOString().split("T")[0] });
+      startDateTouched.current = false;
+      setEnrollmentForm({ studentId: "", definitionId: "", startDate: defaultStartDate });
       setEnrollmentFormState({ isOpen: false, isLoading: false, editingId: null });
       toast({ title: "Success", description: "Student enrolled successfully" });
     } catch (error: any) {
@@ -697,7 +714,7 @@ export default function Classes() {
                         id="startDate"
                         type="date"
                         value={enrollmentForm.startDate}
-                        onChange={(e) => setEnrollmentForm({ ...enrollmentForm, startDate: e.target.value })}
+                        onChange={(e) => { startDateTouched.current = true; setEnrollmentForm({ ...enrollmentForm, startDate: e.target.value }); }}
                         required
                       />
                     </div>
