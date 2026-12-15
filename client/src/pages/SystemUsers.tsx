@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { useCurrentRole } from "@/context/TenantContext";
 import {
     AlertDialog,
@@ -38,7 +39,7 @@ interface SystemUser {
 export default function SystemUsers() {
     const { profile } = useProfile();
     const userRole = useCurrentRole();
-    const [activeTab, setActiveTab] = useState("staff");
+    const [activeTab, setActiveTab] = useUrlTab(["staff", "schoolAdmins", "superAdmins"], "staff");
     const [search, setSearch] = useState("");
     const [resettingUserId, setResettingUserId] = useState<string | null>(null);
     const [pendingResetUser, setPendingResetUser] = useState<SystemUser | null>(null);

@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { useDefaultYearTerm, useSchoolYears } from "@/hooks/use-school-years";
 import { yearLabel } from "@/lib/academic-years";
 import { useState, useEffect } from "react";
@@ -99,6 +100,7 @@ interface ReportCardDetail extends ReportCard {
 }
 
 export default function ReportCards() {
+  const [tab, setTab] = useUrlTab(["reports", "generate"], "reports");
   const { toast } = useToast();
   const { selectedTenant } = useTenant();
   const schoolId = selectedTenant?.id as string;
@@ -359,7 +361,7 @@ export default function ReportCards() {
       description="Generate and manage student report cards"
       breadcrumbs={[{ label: "Report Cards" }]}
     >
-      <Tabs defaultValue="reports" className="w-full">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList>
           <TabsTrigger value="reports">Report Cards</TabsTrigger>
           <TabsTrigger value="generate">Generate Report</TabsTrigger>

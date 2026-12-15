@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CreateAssessmentTab from "./Subjects/CreateAssessmentTab";
 import SubjectsListTab from "./Subjects/SubjectsListTab";
-import { useSessionState } from "@/hooks/use-session-state";
 import { useTask } from "@/lib/pending-tasks";
 import { errorMessage } from "@/lib/chat-stream";
 import { useStructure } from "@/context/StructureContext";
@@ -67,7 +67,7 @@ export default function Subjects() {
   const createSubjectTask = useTask(`subjects:create:${schoolId}`);
   const isLoading = createSubjectTask.busy;
   // Remembered for this browser tab: coming back opens the tab you were on
-  const [activeTab, setActiveTab] = useSessionState(`atom:subjects:tab:${schoolId}`, "subjects");
+  const [activeTab, setActiveTab] = useUrlTab(TABS, "subjects");
 
   const [subjectError, setSubjectError] = useState<string | null>(null);
   const [subjectErrorList, setSubjectErrorList] = useState<string[]>([]);
@@ -186,7 +186,7 @@ export default function Subjects() {
       description="Manage school subjects and assessments"
       breadcrumbs={[{ label: "Subjects & Assessments" }]}
     >
-      <Tabs value={TABS.includes(activeTab) ? activeTab : "subjects"} onValueChange={setActiveTab} className="w-full">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="flex w-full justify-start overflow-x-auto overflow-y-hidden md:grid md:grid-cols-4 border-b">
           <TabsTrigger value="subjects">Subjects List</TabsTrigger>
           <TabsTrigger value="create">Create Subject</TabsTrigger>

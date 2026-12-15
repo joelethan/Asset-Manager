@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { useEffect, useState } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -20,7 +21,7 @@ export default function Students() {
   const canManage = canManageSchoolSetup(useCurrentRole());
   const { selectedTenant } = useTenant();
   const schoolId = selectedTenant?.id as string;
-  const { structure, structureSchoolId, fetchStructure, activeStudentTab, setActiveStudentTab } = useStructure();
+  const { structure, structureSchoolId, fetchStructure } = useStructure();
 
   // Years and classes for this school (also after switching school)
   useEffect(() => {
@@ -28,7 +29,7 @@ export default function Students() {
   }, [schoolId, structure, structureSchoolId, fetchStructure]);
 
   const tabs = ["to-enroll", "students", ...(canManage ? ["student-uploads"] : []), "student-enrollments", "view-student"];
-  const tab = tabs.includes(activeStudentTab) ? activeStudentTab : "students";
+  const [tab, setActiveStudentTab] = useUrlTab(tabs, "students");
 
   // How many are waiting for a class (badge on the To enroll tab); shares the directory's cached query
   const { data: directory } = useStudentDirectory(schoolId);

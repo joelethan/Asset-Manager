@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { useCurrentRole } from "@/context/TenantContext";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
@@ -89,7 +90,7 @@ export default function Guardians() {
 
     const [apiError, setApiError] = useState<string | null>(null);
     const [selectedStudent, setSelectedStudent] = useState<{ id: string; relation?: string; is_primary?: boolean } | null>(null);
-    const [activeTab, setActiveTab] = useState("guardians");
+    const [activeTab, setActiveTab] = useUrlTab(["create", "guardians", "messages"], "guardians");
 
     // Edit modal state
     const [editModalOpen, setEditModalOpen] = useState(false);

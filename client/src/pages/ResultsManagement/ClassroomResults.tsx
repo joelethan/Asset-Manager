@@ -1,4 +1,5 @@
 import { useDefaultYearTerm, useSchoolYears } from "@/hooks/use-school-years";
+import { openPdf } from "@/lib/open-pdf";
 import { isActiveYear } from "@/lib/academic-years";
 import { useSessionState } from "@/hooks/use-session-state";
 import SubmitButton from "@/components/common/SubmitButton";
@@ -95,8 +96,12 @@ const ClassroomResults: React.FC = () => {
         return runTask(studentTaskKey(student.id), async () => {
             try {
                 const res = await reportCardsApi.downloadByIdentity(schoolId, sel.yearId, sel.termId, student.student_no || student.reg_no);
-                const err = await handlePdf(res, "report-card.pdf", true);
-                if (err) setStudentPrintError(err);
+                if (!res.ok) {
+                    setStudentPrintError(await errorMessage(res, "Couldn't make the report card. Please try again."));
+                    return;
+                }
+                const name = res.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "report-card.pdf";
+                openPdf(await res.blob(), name);
             } catch {
                 setStudentPrintError(offline);
             }
@@ -340,11 +345,11 @@ const ClassroomResults: React.FC = () => {
                                 <thead>
                                     <tr className="bg-gray-100">
                                         <th className="px-1 py-2 text-sm font-medium"><span className="sr-only">Report card</span></th>
-                                        <th className="px-3 py-2 text-sm font-medium">Student</th>
-                                        <th className="px-3 py-2 text-sm font-medium">Reg No</th>
-                                        {hasStreams && <th className="px-3 py-2 text-sm font-medium">Stream</th>}
+                                        <th className="min-w-[12rem] whitespace-nowrap px-4 py-3 text-sm font-medium">Student</th>
+                                        <th className="min-w-[8rem] whitespace-nowrap px-4 py-3 text-sm font-medium">Reg No</th>
+                                        {hasStreams && <th className="min-w-[6rem] px-4 py-3 text-sm font-medium">Stream</th>}
                                         {byDefinitionResult.assessments.map((assessment: any) => (
-                                            <th key={assessment.id} className="px-3 py-2 text-sm font-medium">
+                                            <th key={assessment.id} className="min-w-[11rem] px-4 py-3 align-bottom text-sm font-medium">
                                                 {`${assessment?.component?.subject?.name}: ${assessment?.component?.name}` || "-"} <span className="font-normal">({assessment.name})</span>
                                             </th>
                                         ))}
@@ -366,16 +371,16 @@ const ClassroomResults: React.FC = () => {
                                                     {getTask(studentTaskKey(result.student.id)).busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
                                                 </Button>
                                             </td>
-                                            <td className="px-3 py-2 text-sm font-medium">
+                                            <td className="whitespace-nowrap px-4 py-3 text-sm font-medium">
                                                 {result.student.first_name} {result.student.last_name}
                                             </td>
-                                            <td className="px-3 py-2 text-sm">{result.student.reg_no || result.student.student_no || result.student.id}</td>
-                                            {hasStreams && <td className="px-3 py-2 text-sm">{result.stream ?? "—"}</td>}
+                                            <td className="whitespace-nowrap px-4 py-3 text-sm">{result.student.reg_no || result.student.student_no || result.student.id}</td>
+                                            {hasStreams && <td className="whitespace-nowrap px-4 py-3 text-sm">{result.stream ?? "—"}</td>}
                                             {byDefinitionResult.assessments.map((assessment: any) => {
                                                 // Find grade for this student and assessment
                                                 const grade = result.grades?.find((g: any) => g.assessment?.id === assessment.id);
                                                 return (
-                                                    <td key={assessment.id} className="px-3 py-2 text-sm">
+                                                    <td key={assessment.id} className="px-4 py-3 text-sm">
                                                         {grade ? (
                                                             <div>
                                                                 <div>Score: {grade.score}</div>
