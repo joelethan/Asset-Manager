@@ -1,4 +1,5 @@
 import { useDefaultYearTerm, useSchoolYears } from "@/hooks/use-school-years";
+import { openPdf } from "@/lib/open-pdf";
 import { isActiveYear } from "@/lib/academic-years";
 import NoDataComponent from "@/components/common/NoDataComponent";
 import { Card } from "@/components/ui/card";
@@ -83,28 +84,23 @@ const StudentResults: React.FC = () => {
     };
 
     /** Open the student's report card (PDF) in a new tab */
-    const handleGenerateReport = () =>
-        reportTask.run(async () => {
-            if (!byStudentResult?.student?.id || !byStudentSelects?.yearId || !byStudentSelects?.termId) {
-                return "Look the student up first.";
-            }
+    const handleGenerateReport = () => {
+        if (!byStudentResult?.student?.id || !byStudentSelects?.yearId || !byStudentSelects?.termId) {
+            return reportTask.run(async () => "Look the student up first.");
+        }
+        return reportTask.run(async () => {
             try {
                 const response = await reportCardsApi.downloadByIdentity(schoolId, byStudentSelects.yearId, byStudentSelects.termId, byStudentSelects.identity);
-                if (!response.ok) return await errorMessage(response, "Couldn't make the report card. Please try again.");
-                const url = URL.createObjectURL(await response.blob());
-                const link = document.createElement("a");
-                link.href = url;
-                link.target = "_blank";
-                link.rel = "noopener noreferrer";
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                // Kept a while so the preview tab can load (and be downloaded from)
-                setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                if (!response.ok) {
+                    return await errorMessage(response, "Couldn't make the report card. Please try again.");
+                }
+                const name = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "report-card.pdf";
+                openPdf(await response.blob(), name);
             } catch {
                 return "Couldn't reach the server. Check your connection and try again.";
             }
         });
+    };
 
     return (
         <Card className="border-slate-200">

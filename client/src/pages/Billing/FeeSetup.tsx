@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -78,6 +79,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 // ---------------------------------------------------------------------------
 
 export default function FeeSetup() {
+  const [tab, setTab] = useUrlTab(["structures", "categories"], "structures");
   const { selectedTenant } = useTenant();
   const schoolId = selectedTenant?.id as string | undefined;
 
@@ -102,7 +104,7 @@ export default function FeeSetup() {
           <AlertDescription>{getErrorMessage(optionsQuery.error, "Failed to load billing options")}</AlertDescription>
         </Alert>
       ) : (
-        <Tabs defaultValue="structures" className="w-full">
+        <Tabs value={tab} onValueChange={setTab} className="w-full">
           <TabsList className="grid w-full grid-cols-2 border-b">
             <TabsTrigger value="structures">Fee Structures</TabsTrigger>
             <TabsTrigger value="categories">Categories</TabsTrigger>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link } from "wouter";
 import {
   ArrowRight,
@@ -9,8 +9,6 @@ import {
   ClipboardList,
   FileSpreadsheet,
   FileText,
-  History,
-  GraduationCap,
   Mail,
   MessageSquare,
   Receipt,
@@ -39,21 +37,6 @@ const FEATURES = [
     text: "Fill in our spreadsheet and upload the whole school /class at once. Any row with a problem is listed so you can fix it.",
   },
   {
-    icon: UserPlus,
-    title: "Guardians you can reach",
-    text: "Each learner's guardians and how they're related. A parent with several children is linked to all of them.",
-  },
-  {
-    icon: History,
-    title: "Class history and promotions",
-    text: "See who is in a class now and who was in it in past years. Promote or repeat a whole class at year end, and record who finished or left.",
-  },
-  {
-    icon: GraduationCap,
-    title: "Your school's structure",
-    text: "Set up classes, streams, subjects and terms once. Ready-made term templates get you started.",
-  },
-  {
     icon: ClipboardList,
     title: "Marks without the maths",
     text: "Teachers enter marks for tests and exams. Totals, grades, positions and comments are worked out for you.",
@@ -71,98 +54,24 @@ const FEATURES = [
   {
     icon: MessageSquare,
     title: "Messages to parents",
-    text: "Email guardians from Atom today, free on every plan. SMS and WhatsApp are on the way.",
-  },
-  // {
-  //   icon: ShieldCheck,
-  //   title: "Staff roles",
-  //   text: "Admins, bursars and teachers each see what their job needs, and nothing they shouldn't.",
-  // },
-];
-
-type Billing = "monthly" | "term";
-
-const PLANS = [
-  {
-    name: "Starter",
-    monthly: 450_000,
-    term: 1_575_000,
-    blurb: "For schools getting organised.",
-    points: [
-      "Up to 1,500 SMS texts to parents a month",
-      "Ask Atom up to 300 questions a month",
-      "Help by email",
-    ],
-  },
-  {
-    name: "Standard",
-    monthly: 750_000,
-    term: 2_625_000,
-    blurb: "For growing schools that talk to parents often.",
-    points: [
-      "Up to 3,000 SMS texts to parents a month",
-      "WhatsApp messages to parents (coming soon)",
-      "Ask Atom up to 1,500 questions a month",
-      "Help by email and live chat",
-    ],
-    popular: true,
-  },
-  {
-    name: "Premium",
-    monthly: 1_000_000,
-    term: 3_500_000,
-    blurb: "For large schools that want everything.",
-    points: [
-      "Up to 6,000 SMS texts to parents a month",
-      "WhatsApp messages to parents (coming soon)",
-      "Ask Atom up to 5,000 questions a month",
-      "Help first: your questions answered before others",
-    ],
+    text: "Email guardians straight from Atom. SMS and WhatsApp are on the way.",
   },
 ];
-
-/** What every school gets, whichever plan it picks (plain words for head teachers and bursars) */
-const INCLUDED = [
-  "Unlimited student records, with photos and guardians",
-  "Upload the whole school from a spreadsheet",
-  "Guardians linked to all their children",
-  "Each learner's class history, year by year",
-  "Promote or repeat a whole class at year end",
-  "Teachers enter marks for tests and exams",
-  "Grades, positions and comments worked out for you",
-  "Report cards for a whole class, printed with your logo",
-  "Fees, invoices and receipts for parents",
-  "Unlimited staff accounts: admins, bursars and teachers",
-  "Unlimited emails to parents, free",
-  "A record of who changed what, kept for 2 years",
-]
 
 const TRUST = [
-  { icon: ShieldCheck, text: "Each school's data kept separate" },
+  { icon: ShieldCheck, text: "Staff see only what their role needs" },
   { icon: Smartphone, text: "Works on phone and computer" },
-  { icon: Clock, text: "Pay per term or monthly" },
+  { icon: Clock, text: "Set up in an afternoon" },
 ];
 
 const FAQS = [
   {
     q: "How does the free trial work?",
-    a: "Create an account and set up your school. You get the Standard plan with 200 message credits to try things out. No payment details are needed, and nothing is charged when the trial ends.",
+    a: "Create an account and set up your school. Everything is available to try. No payment details are needed, and nothing is charged when the trial ends.",
   },
   {
-    q: "How do we pay?",
-    a: "Choose per term or monthly. Per term covers four months and costs about 12% less. Talk to us and we'll send the payment details and record the payment for you.",
-  },
-  {
-    q: "Can we change plans later?",
-    a: "Yes. An upgrade starts straight away; you pay only the difference for the days left in your period. A move to a smaller plan starts when your current period ends.",
-  },
-  {
-    q: "Who can see our school's information?",
-    a: "Only people your school adds. Every school's records are kept separate, and each staff member sees only what their role allows.",
-  },
-  {
-    q: "What are message credits?",
-    a: "Credits pay for SMS and WhatsApp messages to parents (coming soon). Email is always free. Your plan's credits renew every month, and we warn you at 80% and 100%.",
+    q: "Can we bring in the records we already have?",
+    a: "Yes. Fill in our spreadsheet with your students and upload a whole class or the whole school at once. Any row with a problem is listed so you can fix it.",
   },
   {
     q: "What if we get stuck?",
@@ -176,7 +85,6 @@ const FOOTER_COLUMNS = [
     links: [
       { label: "Features", href: "#features" },
       { label: "Ask Atom", href: "#ask-atom" },
-      { label: "Pricing", href: "#pricing" },
       { label: "FAQ", href: "#faq" },
     ],
   },
@@ -191,8 +99,6 @@ const FOOTER_COLUMNS = [
   },
 ];
 
-const ugx = (n: number) => `UGX ${n.toLocaleString("en-US")}`;
-
 const STEPS = [
   { icon: UserPlus, title: "Create your account", text: "Sign up with your email and verify it.", detail: "About 2 minutes" },
   { icon: School, title: "Set up your school", text: "Add your school's details, classes, streams and terms.", detail: "Term templates included" },
@@ -200,10 +106,6 @@ const STEPS = [
 ];
 
 export default function Landing() {
-  const [billing, setBilling] = useState<Billing>("term");
-  /** The plan card the visitor clicked; Standard to begin with */
-  const [selectedPlan, setSelectedPlan] = useState("Standard");
-
   // Section links glide instead of jumping, and stop below the sticky header.
   // Only on this page; people who prefer reduced motion keep the instant jump.
   useEffect(() => {
@@ -229,7 +131,6 @@ export default function Landing() {
           <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
             <a href="#features" className="hover:text-slate-900">Features</a>
             <a href="#ask-atom" className="hover:text-slate-900">Ask Atom</a>
-            <a href="#pricing" className="hover:text-slate-900">Pricing</a>
             <a href="#faq" className="hover:text-slate-900">FAQ</a>
             <a href="#contact" className="hover:text-slate-900">Contact</a>
           </nav>
@@ -259,11 +160,11 @@ export default function Landing() {
               <Sparkles className="h-3.5 w-3.5" /> School management, with an AI Assistant built in
             </span>
             <h1 className="mt-6 font-display text-4xl font-bold leading-tight text-slate-900 sm:text-5xl">
-              Run your whole school from <span style={{ color: GREEN }}>one place</span>.
+              Less paperwork.<br />More time for learners.
             </h1>
             <p className="mt-5 text-lg leading-relaxed text-slate-600">
-              Atom brings students, results, report cards, fees and parent messages together, so
-              your staff spend less time on paperwork and more time on learners.
+              Student records, marks, report cards, fees and messages to parents, all in Atom. Your
+              staff enter things once, and Atom does the adding up, the printing and the reminding.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/register">
@@ -271,11 +172,11 @@ export default function Landing() {
                   Start your free trial <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </Link>
-              <a href="#pricing">
-                <Button size="lg" variant="outline">See pricing</Button>
+              <a href="#features">
+                <Button size="lg" variant="outline">See what it does</Button>
               </a>
             </div>
-            <p className="mt-4 text-sm text-slate-500">Free trial on the Standard plan. No payment needed to start.</p>
+            <p className="mt-4 text-sm text-slate-500">Free to try. No payment needed to start.</p>
             <div className="mt-10 grid grid-cols-1 gap-4 border-t border-slate-200 pt-6 text-sm text-slate-600 sm:grid-cols-3">
               {TRUST.map(({ icon: Icon, text }) => (
                 <div key={text} className="flex items-center gap-2">
@@ -343,14 +244,15 @@ export default function Landing() {
             <h2 className="font-display text-3xl font-bold text-slate-900">Everything a school office needs</h2>
             <p className="mt-3 text-slate-600">Built for how schools in Uganda work: terms, streams, guardians and mobile phones.</p>
           </div>
-          <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {/* An open list, not boxed cards */}
+          <div className="mx-auto mt-12 grid max-w-5xl gap-x-16 md:grid-cols-2">
             {FEATURES.map(({ icon: Icon, title, text }) => (
-              <div key={title} className="rounded-2xl border border-slate-200 p-6 transition hover:border-green-200 hover:shadow-sm">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50">
-                  <Icon className="h-5 w-5" style={{ color: GREEN }} />
+              <div key={title} className="flex gap-4 border-t border-slate-200 py-7">
+                <Icon className="mt-1 h-6 w-6 shrink-0" style={{ color: GREEN }} />
+                <div>
+                  <h3 className="font-display text-lg font-semibold text-slate-900">{title}</h3>
+                  <p className="mt-1.5 leading-relaxed text-slate-600">{text}</p>
                 </div>
-                <h3 className="mt-4 font-display text-lg font-semibold text-slate-900">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{text}</p>
               </div>
             ))}
           </div>
@@ -358,30 +260,30 @@ export default function Landing() {
       </section>
 
       {/* Ask Atom */}
-      <section id="ask-atom" className="bg-slate-900 py-20 text-white">
+      <section id="ask-atom" className="bg-green-50 py-20">
         <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 md:grid-cols-2">
           <div>
-            <span className="inline-flex items-center gap-2 text-sm font-medium text-green-400">
+            <span className="inline-flex items-center gap-2 text-sm font-medium text-green-800">
               <Sparkles className="h-4 w-4" /> Ask Atom
             </span>
-            <h2 className="mt-3 font-display text-3xl font-bold text-white">An AI Assistant that knows the system</h2>
-            <p className="mt-4 leading-relaxed text-slate-300">
+            <h2 className="mt-3 font-display text-3xl font-bold text-slate-900">An AI Assistant that knows the system</h2>
+            <p className="mt-4 leading-relaxed text-slate-600">
               Stuck on a step? Ask Atom in plain language and get a clear answer, right where you're working. If it can't
               help, it hands you over to our support team with the conversation attached.
             </p>
-            <ul className="mt-6 space-y-3 text-slate-200">
+            <ul className="mt-6 space-y-3 text-slate-700">
               {["Answers how-to questions for every part of Atom", "Opens a support ticket when you need a person"].map((t) => (
                 <li key={t} className="flex gap-3">
-                  <Check className="mt-0.5 h-5 w-5 shrink-0 text-green-400" /> {t}
+                  <Check className="mt-0.5 h-5 w-5 shrink-0 text-green-700" /> {t}
                 </li>
               ))}
             </ul>
           </div>
-          <div className="space-y-3 rounded-2xl bg-white/5 p-6 ring-1 ring-white/10">
-            <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-green-600 px-4 py-3 text-sm">
+          <div className="space-y-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-green-100">
+            <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-green-600 px-4 py-3 text-sm text-white">
               How do I add a new stream to Senior One?
             </div>
-            <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white/10 px-4 py-3 text-sm text-slate-100">
+            <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-slate-100 px-4 py-3 text-sm text-slate-700">
               Go to <strong>Classes</strong>, open <strong>Senior One</strong> and choose <strong>Add stream</strong>.
               Give it a name, like "West", and save. Students can then be moved into it from the Students page.
             </div>
@@ -393,8 +295,7 @@ export default function Landing() {
       <section className="py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-semibold uppercase tracking-wide" style={{ color: GREEN }}>How it works</p>
-            <h2 className="mt-2 font-display text-3xl font-bold text-slate-900">Up and running in an afternoon</h2>
+            <h2 className="font-display text-3xl font-bold text-slate-900">Up and running in an afternoon</h2>
             <p className="mt-3 text-slate-600">No installation and no training days. Three steps and your school is on Atom.</p>
           </div>
           <div className="relative mt-14 grid gap-10 md:grid-cols-3 md:gap-8">
@@ -425,94 +326,6 @@ export default function Landing() {
                 Start your free trial <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Pricing */}
-      <section id="pricing" className="border-t border-slate-100 bg-slate-50 py-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="font-display text-3xl font-bold text-slate-900">Simple pricing</h2>
-            <p className="mt-3 text-slate-600">Pay per term (four months) and save about 12%, or pay month by month.</p>
-            <div className="mt-6 inline-flex rounded-full border border-slate-200 bg-white p-1 text-sm">
-              {(["term", "monthly"] as Billing[]).map((b) => (
-                <button
-                  key={b}
-                  onClick={() => setBilling(b)}
-                  className={`rounded-full px-4 py-1.5 font-medium transition ${billing === b ? "text-white" : "text-slate-600 hover:text-slate-900"}`}
-                  style={billing === b ? { backgroundColor: GREEN } : undefined}
-                >
-                  {b === "term" ? "Per term" : "Monthly"}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
-            {PLANS.map((p) => (
-              <div
-                key={p.name}
-                role="button"
-                tabIndex={0}
-                aria-pressed={selectedPlan === p.name}
-                onClick={() => setSelectedPlan(p.name)}
-                onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    setSelectedPlan(p.name);
-                  }
-                }}
-                className={`relative flex cursor-pointer flex-col rounded-2xl bg-white p-8 outline-none transition duration-200 focus-visible:ring-2 focus-visible:ring-green-300 ${
-                  selectedPlan === p.name ? "shadow-xl ring-2 md:-translate-y-1" : "border border-slate-200 hover:border-green-200 hover:shadow-md"
-                }`}
-                style={selectedPlan === p.name ? ({ "--tw-ring-color": GREEN } as React.CSSProperties) : undefined}
-              >
-                {p.popular && (
-                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-3 py-1 text-xs font-semibold text-white" style={{ backgroundColor: GREEN }}>
-                    Most popular
-                  </span>
-                )}
-                <h3 className="font-display text-xl font-semibold text-slate-900">{p.name}</h3>
-                <p className="mt-1 text-sm text-slate-500">{p.blurb}</p>
-                <p className="mt-6">
-                  <span className="font-display text-3xl font-bold text-slate-900">{ugx(billing === "term" ? p.term : p.monthly)}</span>
-                  <span className="text-sm text-slate-500"> / {billing === "term" ? "term" : "month"}</span>
-                </p>
-                {billing === "term" && <p className="mt-1 text-xs text-slate-500">{ugx(Math.round(p.term / 4))} a month, paid per term</p>}
-                <ul className="mt-6 flex-1 space-y-3 text-sm text-slate-700">
-                  {p.points.map((pt) => (
-                    <li key={pt} className="flex gap-2">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0" style={{ color: GREEN }} /> {pt}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-          {/* The plans differ only in messages, Ask Atom and help; everything else is in all of them */}
-          <div className="mx-auto mt-10 max-w-4xl rounded-2xl border border-slate-200 bg-white p-8">
-            <h3 className="font-display text-lg font-semibold text-slate-900">Included in every plan</h3>
-            <ul className="mt-4 grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
-              {INCLUDED.map((item) => (
-                <li key={item} className="flex gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0" style={{ color: GREEN }} /> {item}
-                </li>
-              ))}
-            </ul>
-            <dl className="mt-6 space-y-2 border-t border-slate-100 pt-5 text-sm text-slate-600">
-              <div>
-                <dt className="inline font-medium text-slate-900">SMS texts: </dt>
-                <dd className="inline">one short text (up to 160 letters) to one parent counts as one. A longer text counts as two or more. WhatsApp messages count as two.</dd>
-              </div>
-              <div>
-                <dt className="inline font-medium text-slate-900">Ask Atom: </dt>
-                <dd className="inline">type a question in plain words, like "Who came top in P.5 this term?", and Atom answers from your school's records.</dd>
-              </div>
-              <div>
-                <dt className="inline font-medium text-slate-900">Unused texts </dt>
-                <dd className="inline">from your monthly allowance don't carry over to the next month. Need more? Buy extra texts at any time; those never expire.</dd>
-              </div>
-            </dl>
           </div>
         </div>
       </section>

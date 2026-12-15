@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ReasonDialog } from "@/components/users/ReasonDialog";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +51,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString();
 
 /** Support (SUPER_ADMIN): delete schools, and restore deleted users and schools within 6 months. */
 export default function DeletedAccounts() {
-  const [tab, setTab] = useState("schools");
+  const [tab, setTab] = useUrlTab(["schools", "users", "deleted-schools"], "schools");
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [status, setStatus] = useState<{ type: "success" | "error"; text: string } | null>(null);

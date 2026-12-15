@@ -219,7 +219,7 @@ function Comments({ comments }: { comments: ReportCardData['comments'] }) {
   return (
     <div className="mb-4 text-sm">
       <div><span className="font-semibold">Teacher's Remark:</span> {comments.teacher}</div>
-      <div><span className="font-semibold">Head Teacher/Dean Remark:</span> {comments.head}</div>
+      <div><span className="font-semibold">Head Teacher Remark:</span> {comments.head}</div>
     </div>
   );
 }
@@ -234,7 +234,7 @@ function Signatures() {
       </div>
       <div className="flex flex-col items-center">
         <div className="border-t-2 border-gray-400 w-40 print:border-black" style={{ height: 0 }} />
-        <span className="text-xs mt-1">Head Teacher / Dean</span>
+        <span className="text-xs mt-1">Head Teacher</span>
       </div>
     </div>
   );

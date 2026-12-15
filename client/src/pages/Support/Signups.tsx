@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ type Pending = { signup: Signup; decision: "APPROVE" | "REJECT" };
  */
 export default function Signups() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<ApprovalStatus>("PENDING");
+  const [tab, setTab] = useUrlTab<ApprovalStatus>(["PENDING", "APPROVED", "REJECTED"], "PENDING");
   const [q, setQ] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [reason, setReason] = useState("");

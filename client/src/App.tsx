@@ -221,7 +221,7 @@ export default App;
 
 // 6. Comments Component:
 //    - Teacher/tutor remarks
-//    - Head teacher/dean remarks
+//    - Head teacher remarks
 
 // 7. Signatures Component:
 //    - Signature placeholders for class teacher and head teacher/dean

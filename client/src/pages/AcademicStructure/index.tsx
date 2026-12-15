@@ -1,3 +1,4 @@
+import { useUrlTab } from "@/hooks/use-url-tab";
 import { useCurrentRole } from "@/context/TenantContext";
 import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
@@ -51,6 +52,7 @@ function formatDateDMY(input?: string | Date | null) {
 }
 
 export default function AcademicStructure() {
+  const [tab, setTab] = useUrlTab(["templates", "years"], "templates");
   const { selectedTenant } = useTenant();
 
   if (!selectedTenant) {
@@ -95,7 +97,7 @@ export default function AcademicStructure() {
       description="Configure terms, academic years, and school calendar."
       breadcrumbs={[{ label: "Academic Structure" }]}
     >
-      <Tabs defaultValue="templates" className="w-full">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList className="grid w-full grid-cols-2 border-b">
           <TabsTrigger value="templates">Term Templates</TabsTrigger>
           <TabsTrigger value="years">Academic Years</TabsTrigger>
