@@ -67,9 +67,9 @@ export type TermTemplateInput = z.infer<typeof termTemplateInputSchema>;
 export const academicYearInputSchema = z.object({
   schoolId: z.string(),
   name: z.string(),
-  startDate: z.coerce.date(),
-  endDate: z.coerce.date(),
   termTemplateId: z.string(),
+  /** Each template term's dates (YYYY-MM-DD), in template order. The year's dates come from them. */
+  terms: z.array(z.object({ termId: z.string(), startDate: z.string(), endDate: z.string() })),
 });
 export type AcademicYearInput = z.infer<typeof academicYearInputSchema>;
 

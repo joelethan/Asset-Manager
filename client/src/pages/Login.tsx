@@ -10,7 +10,7 @@ import { authApi } from "@/lib/api";
 import { getPostAuthRedirect } from "@/lib/auth-flow";
 import { loginUserSchema, type LoginUserRequest } from "@/lib/schemas";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, MailCheck } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useSearch } from "wouter";
@@ -18,7 +18,15 @@ import { Link, useLocation, useSearch } from "wouter";
 export default function Login() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
-  const resetSuccess = new URLSearchParams(useSearch()).get("reset") === "success";
+  const search = new URLSearchParams(useSearch());
+  const resetSuccess = search.get("reset") === "success";
+  // Set by Register: the account exists but must be verified before signing in.
+  const justRegistered = search.get("registered") === "1";
+  // Set when the session ended while the app was open.
+  const sessionExpired = search.get("expired") === "1";
+  // The address that was refused for not being verified, so a new link can be sent to it.
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   const [isLoading, setIsLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -26,7 +34,7 @@ export default function Login() {
   const form = useForm<LoginUserRequest>({
     resolver: zodResolver(loginUserSchema),
     defaultValues: {
-      email: "",
+      email: search.get("email") ?? "",
       password: "",
     },
   });
@@ -36,6 +44,8 @@ export default function Login() {
   async function onSubmit(values: LoginUserRequest) {
     setIsLoading(true);
     setServerError(null);
+    setUnverifiedEmail(null);
+    setResendState("idle");
     try {
       const res = await authApi.login(values.email, values.password);
       const data = await res.json();
@@ -44,6 +54,11 @@ export default function Login() {
         // Handle authentication errors with proper UI display
         const errorMessage = data.error?.message || data.message || "Invalid email or password.";
         setServerError(errorMessage);
+        if (data.error?.reason === "EMAIL_NOT_VERIFIED") {
+          // Not a wrong password: offer a new link instead of the failure toast.
+          setUnverifiedEmail(values.email.trim());
+          return;
+        }
 
         // Also show toast for additional feedback
         toast({
@@ -82,7 +97,9 @@ export default function Login() {
         return;
       }
 
-      const target = getPostAuthRedirect(profile);
+      // Back to the page the user was on when their session ended (same-site paths only)
+      const next = search.get("next");
+      const target = next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : getPostAuthRedirect(profile);
       toast({ title: "Success", description: "You have been logged in successfully." });
       navigate(target, { replace: true });
     } catch (error) {
@@ -95,6 +112,17 @@ export default function Login() {
       });
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function resendVerification() {
+    if (!unverifiedEmail) return;
+    setResendState("sending");
+    try {
+      const res = await authApi.resendVerificationByEmail(unverifiedEmail);
+      setResendState(res.ok ? "sent" : "failed");
+    } catch {
+      setResendState("failed");
     }
   }
 
@@ -124,10 +152,42 @@ export default function Login() {
                   </Alert>
                 )}
 
+                {sessionExpired && !serverError && (
+                  <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>Your session has ended. Please sign in again.</AlertDescription>
+                  </Alert>
+                )}
+                {justRegistered && !serverError && (
+                  <Alert className="border-green-200 bg-green-50 text-green-800">
+                    <MailCheck className="h-4 w-4 !text-green-600" />
+                    <AlertDescription>
+                      Account created. We've emailed you a link to verify your address. Verify it, then sign in.
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 {serverError && (
                   <Alert variant="destructive">
                     <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>{serverError}</AlertDescription>
+                    <AlertDescription>
+                      {serverError}
+                      {unverifiedEmail && (
+                        <span className="mt-2 block">
+                          {resendState === "sent" ? (
+                            <>A new verification link has been sent to {unverifiedEmail}.</>
+                          ) : (
+                            <Button type="button" variant="outline" size="sm" className="mt-1"
+                              disabled={resendState === "sending"} onClick={resendVerification}>
+                              {resendState === "sending" ? "Sending..." : "Resend verification email"}
+                            </Button>
+                          )}
+                          {resendState === "failed" && (
+                            <span className="mt-1 block">We couldn't send it right now. Please try again in a few minutes.</span>
+                          )}
+                        </span>
+                      )}
+                    </AlertDescription>
                   </Alert>
                 )}
 

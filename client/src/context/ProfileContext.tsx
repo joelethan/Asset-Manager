@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { authApi } from "@/lib/api";
+import { authApi, SESSION_EXPIRED_EVENT } from "@/lib/api";
+import { queryClient } from "@/lib/queryClient";
 
 interface Profile {
   id: string;
@@ -53,6 +54,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await authApi.profile();
         if (!res.ok) {
+          if (res.status === 401) localStorage.removeItem("access_token");
           setIsAuthenticated(false);
           setInitialized(true);
           return;
@@ -80,13 +82,29 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   };
 
+  // Signs out entirely: token, cached data and remembered page choices go.
   const logout = () => {
     setProfile(null);
     setIsAuthenticated(false);
+    queryClient.clear();
     try {
       localStorage.removeItem("access_token");
+      sessionStorage.clear();
     } catch {}
   };
+
+  // The server no longer accepts the session (expired, signed out elsewhere, account disabled
+  // or unverified): sign out and go to the login page, which says why.
+  useEffect(() => {
+    const onExpired = () => {
+      if (!localStorage.getItem("access_token")) return; // already signed out
+      logout();
+      const back = window.location.pathname + window.location.search;
+      window.location.replace(`/login?expired=1${back.startsWith("/login") ? "" : `&next=${encodeURIComponent(back)}`}`);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
 
   return (
     <ProfileContext.Provider value={{ profile, setProfile, isAuthenticated, setIsAuthenticated, initialized, logout, refreshProfile }}>

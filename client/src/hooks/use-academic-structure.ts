@@ -62,9 +62,8 @@ export function useCreateAcademicYear() {
     mutationFn: async (data: AcademicYearInput) => {
       const dataToSend = {
         name: data.name,
-        startDate: data.startDate,
-        endDate: data.endDate,
         termTemplateId: data.termTemplateId,
+        terms: data.terms,
       }; // Remove schoolId from body as it's in the URL
       const res = await academicYearsApi.create(data.schoolId, dataToSend);
       if (!res.ok) {
@@ -108,6 +107,23 @@ export function useUpdateAcademicYearStatus() {
 }
 
 // Terms
+export function useUpdateYearTerm() {
+  const queryClient = useQueryClient();
+  const refreshStructure = useRefreshStructure();
+  return useMutation({
+    mutationFn: async ({ yearId, termId, startDate, endDate }: { yearId: string; termId: string; startDate: string; endDate: string }) => {
+      const res = await termsApi.update(yearId, termId, { startDate, endDate });
+      if (!res.ok) throw await res.json();
+      return res.json();
+    },
+    onSuccess: (_, v) => {
+      refreshStructure();
+      queryClient.invalidateQueries({ queryKey: ["terms", v.yearId] });
+      queryClient.invalidateQueries({ queryKey: ["academic-years"] });
+    },
+  });
+}
+
 export function useTerms(yearId?: string) {
   return useQuery({
     queryKey: ["terms", yearId],

@@ -3,6 +3,7 @@ import { useProfile } from "@/context/ProfileContext";
 import { canManageSchoolSetup } from "@/lib/roles";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,11 +30,13 @@ import {
   useCreateAcademicYear,
   useCreateTermTemplate,
   useTermTemplates,
+  useTerms,
   useUpdateAcademicYearStatus,
+  useUpdateYearTerm,
 } from "@/hooks/use-academic-structure";
 import { useToast } from "@/hooks/use-toast";
 import { termTemplatesApi } from "@/lib/api";
-import { AlertCircle, Calendar, Plus, Zap } from "lucide-react";
+import { AlertCircle, Calendar, Pencil, Plus, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
@@ -377,15 +380,20 @@ function AcademicYearsSection({
     useUpdateAcademicYearStatus();
   const { toast } = useToast();
   const [yearErrors, setYearErrors] = useState<Record<string, string>>({});
-  const { register, handleSubmit, reset, formState: { errors, isValid }, control } = useForm({
+  const { register, handleSubmit, reset, watch, formState: { errors, isValid }, control } = useForm({
     defaultValues: {
       name: "",
-      startDate: "",
-      endDate: "",
       termTemplateId: "",
     },
     mode: "onChange",
   });
+  // Dates for each term of the chosen template; the year runs from the first term's start to the last term's end.
+  const [termDates, setTermDates] = useState<Record<string, { startDate: string; endDate: string }>>({});
+  const selectedTemplate = templatesToUse.find((t: any) => t.id === watch("termTemplateId"));
+  const templateTerms: Array<{ id: string; name: string }> = selectedTemplate?.structure ?? [];
+  const allTermDatesSet = templateTerms.length > 0 && templateTerms.every((t) => termDates[t.id]?.startDate && termDates[t.id]?.endDate);
+  const setTermDate = (id: string, key: "startDate" | "endDate", value: string) =>
+    setTermDates((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { startDate: "", endDate: "" }), [key]: value } }));
 
   const [yearServerError, setYearServerError] = useState<string>("");
   const [yearServerErrorList, setYearServerErrorList] = useState<string[]>([]);
@@ -402,10 +410,10 @@ function AcademicYearsSection({
       return;
     }
 
-    if (!data.startDate || !data.endDate) {
+    if (!allTermDatesSet) {
       toast({
         title: "Error",
-        description: "Please select both start and end dates",
+        description: "Please give each term a start and end date",
         variant: "destructive",
       });
       return;
@@ -424,9 +432,8 @@ function AcademicYearsSection({
       {
         schoolId,
         name: data.name,
-        startDate: data.startDate,
-        endDate: data.endDate,
         termTemplateId: data.termTemplateId,
+        terms: templateTerms.map((t) => ({ termId: t.id, ...termDates[t.id] })),
       },
       {
         onSuccess: () => {
@@ -435,6 +442,7 @@ function AcademicYearsSection({
             description: "Academic year created",
           });
           reset();
+          setTermDates({});
           setYearServerError("");
           setYearServerErrorList([]);
         },
@@ -530,18 +538,23 @@ function AcademicYearsSection({
                 <Skeleton className="h-20 w-full" />
               </div>
             ) : years && years.length > 0 ? (
-              <div className="max-h-[32rem] space-y-3 overflow-y-auto overscroll-contain pr-1">
+              <Accordion
+                type="multiple"
+                // The active year starts open; the others show just their name, dates and status
+                defaultValue={years.filter((y: any) => y.status === "active").map((y: any) => y.id)}
+                className="max-h-[32rem] space-y-3 overflow-y-auto overscroll-contain pr-1"
+              >
                 {[...years].sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime()).map((year: any) => (
                   <AcademicYearCard
-                      key={year.id}
-                      year={year}
-                      onActivate={() => handleActivateYear(year.id)}
-                      isUpdatingStatus={isUpdatingStatus}
-                      schoolId={schoolId}
-                      yearError={yearErrors?.[year.id]}
-                    />
+                    key={year.id}
+                    year={year}
+                    onActivate={() => handleActivateYear(year.id)}
+                    isUpdatingStatus={isUpdatingStatus}
+                    schoolId={schoolId}
+                    yearError={yearErrors?.[year.id]}
+                  />
                 ))}
-              </div>
+              </Accordion>
             ) : (
               <p className="text-center text-slate-500 py-8">
                 {canManage ? "No academic years yet. Create one to get started." : "No academic years yet."}
@@ -616,27 +629,34 @@ function AcademicYearsSection({
                 )}
               </div>
 
-              <div>
-                <Label htmlFor="start-date">Start Date</Label>
-                <Input
-                  id="start-date"
-                  type="date"
-                  {...register("startDate", { required: "Start date is required" })}
-                />
-                {errors.startDate && <p className="text-xs text-red-500 mt-1">{String(errors.startDate.message)}</p>}
-              </div>
+              {templateTerms.length > 0 && (
+                <div className="space-y-3">
+                  <div>
+                    <Label>Term dates</Label>
+                    <p className="text-xs text-slate-500">The year starts when the first term starts and ends when the last term ends.</p>
+                  </div>
+                  {templateTerms.map((t) => (
+                    <div key={t.id} className="grid grid-cols-[6rem_1fr_1fr] items-center gap-2">
+                      <span className="text-sm font-medium text-slate-700">{t.name}</span>
+                      <Input
+                        type="date"
+                        aria-label={`${t.name} start date`}
+                        value={termDates[t.id]?.startDate ?? ""}
+                        onChange={(e) => setTermDate(t.id, "startDate", e.target.value)}
+                      />
+                      <Input
+                        type="date"
+                        aria-label={`${t.name} end date`}
+                        value={termDates[t.id]?.endDate ?? ""}
+                        min={termDates[t.id]?.startDate || undefined}
+                        onChange={(e) => setTermDate(t.id, "endDate", e.target.value)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
 
-              <div>
-                <Label htmlFor="end-date">End Date</Label>
-                <Input
-                  id="end-date"
-                  type="date"
-                  {...register("endDate", { required: "End date is required" })}
-                />
-                {errors.endDate && <p className="text-xs text-red-500 mt-1">{String(errors.endDate.message)}</p>}
-              </div>
-
-              <Button type="submit" disabled={isCreatingYear || !isValid} className="w-full">
+              <Button type="submit" disabled={isCreatingYear || !isValid || !allTermDatesSet} className="w-full">
                 {isCreatingYear ? "Creating..." : "Create Year"}
               </Button>
             </form>
@@ -651,7 +671,6 @@ function AcademicYearCard({
   year,
   onActivate,
   isUpdatingStatus,
-  schoolId,
   yearError,
 }: {
   year: any;
@@ -662,64 +681,115 @@ function AcademicYearCard({
 }) {
   // Teachers and bursars can view the structure but not change it
   const canManage = canManageSchoolSetup(useCurrentRole());
-  // const { data: terms, isLoading: termsLoading } = useTerms(year.id);
+  const status = String(year.status ?? "");
 
   return (
-    <div className="p-4 border border-slate-200 rounded-lg hover:bg-slate-50">
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h4 className="font-semibold text-slate-900">Academic Year {year.name}</h4>
-          <p className="text-sm text-slate-500">
-            {formatDateDMY(year.start_date)} - {formatDateDMY(year.end_date)}
-          </p>
-          {year.term_template?.name && (
-            <p className="text-sm text-slate-500 mt-1">Term Template: {year.term_template.name}</p>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge
-            variant={
-              year.status === "active"
-                ? "default"
-                : year.status === "planned"
-                  ? "secondary"
-                  : "outline"
-            }
-          >
-            {year.status.charAt(0).toUpperCase() + year.status.slice(1)}
+    <AccordionItem value={year.id} className="rounded-lg border border-slate-200 px-4">
+      <AccordionTrigger className="py-3 hover:no-underline">
+        <div className="flex flex-1 items-center justify-between gap-3 pr-2 text-left">
+          <div>
+            <h4 className="font-semibold text-slate-900">Academic Year {year.name}</h4>
+            <p className="text-sm font-normal text-slate-500">
+              {formatDateDMY(year.start_date)} - {formatDateDMY(year.end_date)}
+            </p>
+          </div>
+          <Badge variant={status === "active" ? "default" : status === "planned" ? "secondary" : "outline"}>
+            {status.charAt(0).toUpperCase() + status.slice(1)}
           </Badge>
-          {canManage && year.status === "planned" && (
-            <Button
-              size="sm"
-              onClick={onActivate}
-              disabled={isUpdatingStatus}
-            >
-              Activate
-            </Button>
-          )}
         </div>
-      </div>
-
-      {/* {termsLoading ? (
-        <div className="space-y-1">
-          <Skeleton className="h-6 w-32" />
-        </div>
-      ) : terms && terms.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {terms.map((term: any) => (
-            <Badge key={term.id} variant="outline">
-              {term.name}
-            </Badge>
-          ))}
-        </div>
-      ) : null} */}
-      {yearError && (
-        <div className="mt-3">
+      </AccordionTrigger>
+      <AccordionContent className="space-y-3">
+        {year.term_template?.name && (
+          <p className="text-sm text-slate-500">Term Template: {year.term_template.name}</p>
+        )}
+        {/* Rendered only while open, so a year's terms load when it's opened */}
+        <YearTerms yearId={year.id} editable={canManage && status !== "closed"} />
+        {canManage && status === "planned" && (
+          <Button size="sm" onClick={onActivate} disabled={isUpdatingStatus}>
+            Activate
+          </Button>
+        )}
+        {yearError && (
           <Alert variant="destructive">
             <AlertDescription>{yearError}</AlertDescription>
           </Alert>
-        </div>
-      )}
+        )}
+      </AccordionContent>
+    </AccordionItem>
+  );
+}
+
+function YearTerms({ yearId, editable }: { yearId: string; editable: boolean }) {
+  const { data: terms, isLoading } = useTerms(yearId);
+  if (isLoading) return <Skeleton className="h-6 w-48" />;
+  if (!terms?.length) return null;
+  return (
+    <div className="space-y-1.5">
+      {terms.map((term: any) => (
+        <YearTermRow key={term.id} yearId={yearId} term={term} editable={editable} />
+      ))}
+    </div>
+  );
+}
+
+const toDateInput = (d?: string | null) => (d ? String(d).slice(0, 10) : "");
+
+/** One term of a year, with its dates. School Admins can change the dates of a year that isn't closed. */
+function YearTermRow({ yearId, term, editable }: { yearId: string; term: any; editable: boolean }) {
+  const { toast } = useToast();
+  const { mutate: save, isPending } = useUpdateYearTerm();
+  const [editing, setEditing] = useState(false);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [error, setError] = useState("");
+
+  const startEdit = () => {
+    setStartDate(toDateInput(term.startDate));
+    setEndDate(toDateInput(term.endDate));
+    setError("");
+    setEditing(true);
+  };
+  const submit = () => {
+    if (!startDate || !endDate) return setError("Give a start and an end date");
+    save(
+      { yearId, termId: term.id, startDate, endDate },
+      {
+        onSuccess: () => {
+          setEditing(false);
+          toast({ title: "Saved", description: `${term.name} dates updated` });
+        },
+        onError: (e: any) => setError(e?.error?.errors?.[0]?.message ?? e?.error?.message ?? "Couldn't save the dates"),
+      },
+    );
+  };
+
+  if (!editing) {
+    return (
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="font-medium text-slate-700">{term.name}</span>
+        <span className="flex items-center gap-1 text-slate-500">
+          {formatDateDMY(term.startDate)} - {formatDateDMY(term.endDate)}
+          {editable && (
+            <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={startEdit} aria-label={`Change ${term.name} dates`}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5 rounded-md border border-slate-200 bg-white p-2">
+      <div className="grid grid-cols-[5rem_1fr_1fr] items-center gap-2">
+        <span className="text-sm font-medium text-slate-700">{term.name}</span>
+        <Input type="date" aria-label={`${term.name} start date`} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        <Input type="date" aria-label={`${term.name} end date`} value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
+      </div>
+      {error && <p className="text-xs text-red-500">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={isPending}>Cancel</Button>
+        <Button type="button" size="sm" onClick={submit} disabled={isPending}>{isPending ? "Saving..." : "Save"}</Button>
+      </div>
     </div>
   );
 }

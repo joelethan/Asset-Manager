@@ -2,20 +2,20 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingEnabled, useTenant } from "@/context/TenantContext";
-import { billingApi, dashboardApi } from "@/lib/api";
+import { dashboardApi } from "@/lib/api";
 import { getDashboardQueryOptions } from "@/lib/dashboard-query";
 import { isBillingPath } from "@/lib/features";
 import { formatMoney } from "@/lib/money";
 import { useQuery } from "@tanstack/react-query";
 import {
-  AlertTriangle, Banknote, Building2, CircleAlert, GraduationCap, Info, type LucideIcon, Mail, ShieldCheck, Users, Wallet,
+  AlertTriangle, Banknote, Building2, CircleAlert, GraduationCap, Info, Loader2, type LucideIcon, Mail, ShieldCheck, Users, Wallet,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { academicYearOption, BillingOptions, fetchJson, FilterSelect, useAcademicYears } from "./Billing/shared";
+import { academicYearOption, fetchJson, FilterSelect, useAcademicYears } from "./Billing/shared";
 
 // ---------------------------------------------------------------------------
 // Response types (see DASHBOARD_IMPROVEMENT_IMPLEMENTATION_PLAN.md)
@@ -24,6 +24,8 @@ import { academicYearOption, BillingOptions, fetchJson, FilterSelect, useAcademi
 interface Scope {
   year: { id: string; name: string; status: string; start_date: string; end_date: string } | null;
   term: { id: string; name: string } | null;
+  /** Terms of the scoped year, for the term picker (older APIs omit it). */
+  terms?: Array<{ id: string; name: string }>;
   has_active_year: boolean;
   has_any_year: boolean;
 }
@@ -90,12 +92,6 @@ export default function Dashboard() {
     termId: termSel !== NO_TERM ? termSel : undefined,
   };
 
-  const options = useQuery<BillingOptions>({
-    queryKey: ["billing", schoolId, "options"],
-    enabled: !!schoolId,
-    staleTime: 60_000,
-    queryFn: () => fetchJson(billingApi.options(schoolId), "Failed to load academic years"),
-  });
   const summary = useQuery(getDashboardQueryOptions<Summary>(schoolId, "summary", scope,
     () => fetchJson(dashboardApi.summary(schoolId, scope), "Failed to load dashboard summary")));
   const financeOptions = getDashboardQueryOptions<FinanceCharts>(schoolId, "finance", scope,
@@ -106,9 +102,25 @@ export default function Dashboard() {
     () => fetchJson(dashboardApi.students(schoolId, scope), "Failed to load student charts")));
 
   const s = summary.data;
-  const resolvedYearId = s?.scope.year?.id;
-  const shownYearId = scope.yearId ?? resolvedYearId ?? "";
-  const terms = options.data?.years.find((y) => y.id === shownYearId)?.terms ?? [];
+  // The last loaded year and its terms. Picking a year or term changes the query key, so the summary
+  // is empty until the new one arrives; this keeps both selects showing what was picked meanwhile.
+  const [loaded, setLoaded] = useState<{ yearId: string; terms: Array<{ id: string; name: string }> } | null>(null);
+  useEffect(() => {
+    if (s?.scope.year) setLoaded({ yearId: s.scope.year.id, terms: s.scope.terms ?? [] });
+  }, [s]);
+  const shownYearId = scope.yearId ?? s?.scope.year?.id ?? loaded?.yearId ?? "";
+  // Terms come with the summary, under the dashboard's access rules (no billing or admin-only lookup).
+  // A newly picked year has none until its summary loads (its term is "Whole year" until then anyway).
+  const terms = loaded?.yearId === shownYearId ? loaded.terms : [];
+  // Both selects are locked while a new selection loads, still showing it.
+  const scopeLoading = summary.isFetching && !s;
+  // A term from another year (or not loaded yet) shows as "Whole year" instead of a blank select.
+  // Nothing chosen yet: show the term the dashboard opened on (the one that's on today)
+  const termValue = terms.some((t) => t.id === termSel)
+    ? termSel
+    : yearSel === DEFAULT && termSel === NO_TERM && s?.scope.term && terms.some((t) => t.id === s.scope.term!.id)
+      ? s.scope.term.id
+      : NO_TERM;
   const scopeLabel = s?.scope.year ? (s.scope.term ? `${s.scope.term.name} · ${s.scope.year.name}` : s.scope.year.name) : "";
   const refreshing = (summary.isFetching || finance.isFetching || students.isFetching) && !!s;
   // Billing alerts (overdue, due soon, drafts) all link into /billing.
@@ -119,14 +131,22 @@ export default function Dashboard() {
       {/* Scope */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="grid gap-3 sm:w-[28rem] sm:grid-cols-2">
-          <FilterSelect label="Academic year" value={shownYearId || DEFAULT} disabled={!academicYears.length}
+          <FilterSelect label="Academic year" value={shownYearId || DEFAULT} disabled={!academicYears.length || scopeLoading} loading={scopeLoading}
             onChange={(v) => { setYearSel(v); setTermSel(NO_TERM); }}
             items={academicYears.length ? academicYears.map(academicYearOption) : [{ value: DEFAULT, label: "No academic years" }]} />
-          <FilterSelect label="Term" value={termSel} onChange={setTermSel} disabled={!terms.length}
+          <FilterSelect label="Term" value={termValue} disabled={!terms.length || scopeLoading} loading={scopeLoading}
+            // Pin the shown year too, so the year stays put if the default year would change meanwhile.
+            onChange={(v) => { setYearSel(shownYearId || DEFAULT); setTermSel(v); }}
             items={[{ value: NO_TERM, label: "Whole year" }, ...terms.map((t) => ({ value: t.id, label: t.name }))]} />
         </div>
-        <p className="text-xs text-slate-500" aria-live="polite">
-          {refreshing ? "Refreshing…" : s ? `Updated ${new Date(s.generated_at).toLocaleTimeString()}` : ""}
+        <p className="flex items-center gap-1.5 text-xs text-slate-500" aria-live="polite">
+          {scopeLoading ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+              {/* A new year's terms arrive with its summary */}
+              {loaded?.yearId !== shownYearId ? "Loading terms and figures…" : "Loading…"}
+            </>
+          ) : refreshing ? "Refreshing…" : s ? `Updated ${new Date(s.generated_at).toLocaleTimeString()}` : ""}
         </p>
       </div>
 

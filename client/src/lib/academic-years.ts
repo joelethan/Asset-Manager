@@ -7,6 +7,8 @@ export interface YearLike {
   start_date?: string | Date | null;
   end_date?: string | Date | null;
   term_template_id?: string | null;
+  /** This year's terms with their dates (from the school structure). */
+  terms?: readonly TermLike[] | null;
 }
 export interface TermLike {
   id: string;
@@ -42,28 +44,23 @@ export function validYearId(years: readonly YearLike[], id: string | null | unde
   return currentYearOf(years, now)?.id ?? "";
 }
 
-/** The terms of a year, in order. */
+/** The terms of a year, in order, with that year's dates when the year carries them. */
 export function termsOfYear<T extends TermLike>(terms: readonly T[], year: YearLike | undefined): T[] {
   if (!year) return [];
+  if (year.terms?.length) return [...(year.terms as T[])].sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
   return terms
     .filter((t) => !year.term_template_id || t.term_template_id === year.term_template_id)
     .sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
 }
 
-// Month*100+day, so the comparison works whatever year the template dates were entered for.
-const md = (d: Date) => (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
-
-/** The term running today (by month and day), else the first term. */
+/**
+ * The term that's on today; in a holiday, the next one; after the year, the last one; before
+ * it, the first. Terms without dates: the first term.
+ */
 export function currentTermOf<T extends TermLike>(terms: readonly T[], now = new Date()): T | undefined {
   if (!terms.length) return undefined;
-  const today = md(now);
-  const running = terms.find((t) => {
-    if (!t.start_date || !t.end_date) return false;
-    const s = md(new Date(t.start_date));
-    const e = md(new Date(t.end_date));
-    return s <= e ? s <= today && today <= e : today >= s || today <= e; // a term may run over New Year
-  });
-  return running ?? terms[0];
+  if (terms.some((t) => !t.end_date)) return terms[0];
+  return terms.find((t) => +now <= +new Date(t.end_date!)) ?? terms[terms.length - 1];
 }
 
 /** The given term id if it belongs to these terms, otherwise the current term's id. */
