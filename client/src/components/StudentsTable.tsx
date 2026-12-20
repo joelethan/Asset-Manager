@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useStructure } from "@/context/StructureContext";
 import { fmtDay } from "@/pages/Students/shared";
 import { requestStudentEdit } from "@/lib/student-edit-request";
+import { useUrlTab } from "@/hooks/use-url-tab";
 import type { StudentPlacement } from "@/lib/api";
 import { OptimizedImage } from "@/components/common/OptimizedImage";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -125,12 +126,14 @@ export default function StudentsTable({
     URL.revokeObjectURL(url);
   };
 
-  const { setStudentDetails, setActiveStudentTab } = useStructure();
+  const { setStudentDetails } = useStructure();
+  // The Students page keeps its tab in the URL (?tab=...), so switching goes through it too
+  const [, openTab] = useUrlTab(["view-student"], "view-student");
   /** Open the student on the Student Details tab (it loads them) */
   const handleViewStudent = (studentNo: string) => {
     if (!studentNo) return;
     setStudentDetails({ identity: studentNo, details: null, loading: false });
-    setActiveStudentTab("view-student");
+    openTab("view-student");
   };
   return (
     <Card className="border-slate-200">
