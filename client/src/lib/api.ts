@@ -323,6 +323,14 @@ export const guardiansApi = {
     apiClient.patch(`/guardians/${studentId}/guardians/${guardianId}/relation`, { relation }),
   setPrimary: (studentId: string, guardianId: string) =>
     apiClient.patch(`/guardians/${studentId}/guardians/${guardianId}/set-primary`),
+  /** Who a message to a whole class would reach */
+  classMessagePreview: (schoolId: string, classId: string, mode: "primary" | "all") =>
+    apiClient.get(`/schools/${schoolId}/guardians/class-messages/preview?classId=${encodeURIComponent(classId)}&mode=${mode}`),
+  /** Email the guardians of every student in a class */
+  sendClassMessage: (schoolId: string, body: { classId: string; mode: "primary" | "all"; subject: string; message: string; category?: string }) =>
+    apiClient.post(`/schools/${schoolId}/guardians/class-messages`, body),
+  /** Messages sent to one guardian, newest first (admins) */
+  messages: (guardianId: string) => apiClient.get(`/guardians/${guardianId}/messages`),
   sendMessageToStudentGuardians: (studentId: string, data: unknown) =>
     apiClient.post(`/students/${studentId}/guardians/messages`, data),
 };
@@ -817,4 +825,27 @@ export const auditApi = {
   },
   people: (scope: AuditScope, schoolId?: string) =>
     apiClient.get(`/audit/people?scope=${scope}${schoolId ? `&schoolId=${encodeURIComponent(schoolId)}` : ""}`),
+};
+
+export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
+
+const attendanceQuery = (p: Record<string, string | undefined>) => {
+  const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString();
+  return q ? `?${q}` : "";
+};
+
+/** Daily class registers (any teacher or admin of the school) */
+export const attendanceApi = {
+  register: (schoolId: string, classId: string, date: string) =>
+    apiClient.get(`/schools/${schoolId}/attendance/register${attendanceQuery({ classId, date })}`),
+  saveRegister: (
+    schoolId: string,
+    body: { classId: string; date: string; records: { studentId: string; status: AttendanceStatus; note?: string | null }[] },
+  ) => apiClient.put(`/schools/${schoolId}/attendance/register`, body),
+  summary: (schoolId: string, p: { yearId: string; classId: string; termId?: string }) =>
+    apiClient.get(`/schools/${schoolId}/attendance/summary${attendanceQuery(p)}`),
+  student: (schoolId: string, studentId: string, p: { yearId: string; termId?: string }) =>
+    apiClient.get(`/schools/${schoolId}/attendance/students/${studentId}${attendanceQuery(p)}`),
+  overview: (schoolId: string, date?: string) =>
+    apiClient.get(`/schools/${schoolId}/attendance/overview${attendanceQuery({ date })}`),
 };

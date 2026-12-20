@@ -21,6 +21,9 @@ import { ArrowUpRight, LogOut, Pencil, Repeat } from "lucide-react";
 import { LeaveDialog } from "./LeaveDialog";
 import { useProfile } from "@/context/ProfileContext";
 import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useSchoolYears } from "@/hooks/use-school-years";
+import { useStudentAttendance } from "@/hooks/use-attendance";
 
 /**
  * One student's details (the Student Details tab). A student is looked up by Student No or Reg No,
@@ -34,6 +37,7 @@ const ViewStudent: React.FC = () => {
     // Only admins add guardians; only admins and bursars see fees
     const canManage = canManageSchoolSetup(currentRole);
     const canSeeFees = canAccessRoute(currentRole, "/billing");
+    const canSeeAttendance = canAccessRoute(currentRole, "/attendance");
     const { selectedTenant } = useTenant();
     const SHOW_BILLING = useBillingEnabled();
     const schoolId = selectedTenant?.id as string;
@@ -200,6 +204,11 @@ const ViewStudent: React.FC = () => {
                                     <Panel title="Class history">
                                         <ClassHistory studentId={studentDetails.details.id} refreshKey={studentDetails.details.current_enrollment?.id ?? ""} />
                                     </Panel>
+                                    {canSeeAttendance && (
+                                        <Panel title="Attendance this term">
+                                            <StudentAttendancePanel schoolId={schoolId} studentId={studentDetails.details.id} />
+                                        </Panel>
+                                    )}
                                 </div>
                                 <Panel>
                                     <GuardiansPanel
@@ -395,6 +404,50 @@ function ClassHistory({ studentId, refreshKey }: { studentId: string; refreshKey
                     </li>
                 ))}
             </ol>
+        </div>
+    );
+}
+
+const MISSED_LABEL: Record<string, string> = { ABSENT: "Absent", LATE: "Late", EXCUSED: "Excused" };
+
+/** The current term's attendance totals and the days the student wasn't simply present. */
+function StudentAttendancePanel({ schoolId, studentId }: { schoolId: string; studentId: string }) {
+    const sy = useSchoolYears(schoolId);
+    const yearId = sy.currentYearId;
+    const termId = sy.currentTermFor(yearId)?.id;
+    const { data, isLoading, error } = useStudentAttendance(schoolId, studentId, yearId || undefined, termId);
+    if (sy.isLoading || isLoading) {
+        return (
+            <div className="space-y-2" aria-busy="true" aria-label="Loading attendance">
+                <Skeleton className="h-6 w-24" />
+                <Skeleton className="h-4 w-full" />
+            </div>
+        );
+    }
+    if (!yearId) return <p className="text-sm text-slate-500">No academic year set up yet.</p>;
+    if (error) return <p className="text-sm text-red-600">{(error as Error).message}</p>;
+    if (!data?.days) return <p className="text-sm text-slate-500">No registers taken for this student this term.</p>;
+    const missed = data.marks.filter((m) => m.status !== "PRESENT");
+    return (
+        <div className="space-y-3 text-sm">
+            <div className="flex items-baseline gap-2">
+                <span className={`text-2xl font-semibold ${data.rate !== null && data.rate < 80 ? "text-red-600" : "text-slate-900"}`}>{data.rate}%</span>
+                <span className="text-slate-500">of {data.days} day{data.days === 1 ? "" : "s"} marked</span>
+            </div>
+            <p className="text-slate-600">
+                Present {data.present} · Late {data.late} · Absent {data.absent} · Excused {data.excused}
+            </p>
+            {missed.length > 0 && (
+                <ul className="space-y-1 border-t border-slate-100 pt-2">
+                    {missed.slice(0, 5).map((m) => (
+                        <li key={m.date} className="flex justify-between gap-3">
+                            <span className="text-slate-700">{fmtDate(m.date)}{m.note ? ` · “${m.note}”` : ""}</span>
+                            <span className={m.status === "ABSENT" ? "text-red-600" : "text-slate-500"}>{MISSED_LABEL[m.status]}</span>
+                        </li>
+                    ))}
+                    {missed.length > 5 && <li className="text-xs text-slate-500">and {missed.length - 5} more</li>}
+                </ul>
+            )}
         </div>
     );
 }

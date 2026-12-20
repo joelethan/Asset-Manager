@@ -39,6 +39,7 @@ import MyActivity from "./pages/MyActivity";
 import StaffChat from "./pages/StaffChat";
 import AuditTrailPage from "./pages/AuditTrailPage";
 import ResultsManagement from "./pages/ResultsManagement";
+import Attendance from "./pages/Attendance";
 import SystemUsers from "./pages/SystemUsers";
 import Signups from "./pages/Support/Signups";
 
@@ -114,6 +115,7 @@ function AppRouter() {
             <Route path="/students" component={Students} />
             <Route path="/teachers" component={Teachers} />
             <Route path="/classes" component={Classes} />
+            <Route path="/attendance" component={Attendance} />
             <Route path="/results" component={ResultsManagement} />
             <Route path="/subjects" component={Subjects} />
             <Route path="/guardians" component={Guardians} />

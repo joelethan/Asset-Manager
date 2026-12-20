@@ -67,6 +67,7 @@ import {
   ScrollText,
   History,
   MessagesSquare,
+  ClipboardCheck,
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
@@ -92,6 +93,7 @@ const allNavigation = [
   // { name: "Teachers", href: "/teachers", icon: Users },
   { name: "Subjects", href: "/subjects", icon: BookOpen },
   // { name: "Assessments", href: "/assessments", icon: CheckSquare },
+  { name: "Attendance", href: "/attendance", icon: ClipboardCheck },
   { name: "Results", href: "/results", icon: BarChart3 },
   { name: "Promotions", href: "/promotions", icon: TrendingUp },
   { name: "Fees Overview", href: "/billing", icon: PieChart },

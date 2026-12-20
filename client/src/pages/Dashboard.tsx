@@ -1,14 +1,16 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useBillingEnabled, useTenant } from "@/context/TenantContext";
+import { useBillingEnabled, useCurrentRole, useTenant } from "@/context/TenantContext";
+import { useAttendanceOverview } from "@/hooks/use-attendance";
+import { canAccessRoute } from "@/lib/roles";
 import { dashboardApi } from "@/lib/api";
 import { getDashboardQueryOptions } from "@/lib/dashboard-query";
 import { isBillingPath } from "@/lib/features";
 import { formatMoney } from "@/lib/money";
 import { useQuery } from "@tanstack/react-query";
 import {
-  AlertTriangle, Banknote, Building2, CircleAlert, GraduationCap, Info, Loader2, type LucideIcon, Mail, ShieldCheck, Users, Wallet,
+  AlertTriangle, Banknote, Building2, ClipboardCheck, CircleAlert, GraduationCap, Info, Loader2, type LucideIcon, Mail, ShieldCheck, Users, Wallet,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
@@ -84,6 +86,7 @@ export default function Dashboard() {
   const SHOW_BILLING = useBillingEnabled();
   const schoolId = selectedTenant?.id as string;
   const academicYears = useAcademicYears(schoolId);
+  const canSeeAttendance = canAccessRoute(useCurrentRole(), "/attendance");
 
   const [yearSel, setYearSel] = useState(DEFAULT);
   const [termSel, setTermSel] = useState(NO_TERM);
@@ -165,6 +168,8 @@ export default function Dashboard() {
               note={`Sent in the last 30 days${s.messages_last_30_days.failed ? ` · ${s.messages_last_30_days.failed} failed` : ""}`}
               tone={s.messages_last_30_days.failed ? "bad" : "neutral"} icon={Mail} />
           </div>
+
+          {canSeeAttendance && <TodaysAttendance schoolId={schoolId} />}
 
           {SHOW_BILLING && s.finance && s.finance.invoice_count > 0 && (
             <section className="space-y-2">
@@ -289,6 +294,38 @@ export default function Dashboard() {
         </CardContent>
       </Card>
     </AppLayout>
+  );
+}
+
+/** Today's registers: the attendance rate so far and the classes still to mark. Not tied to the year/term filter. */
+function TodaysAttendance({ schoolId }: { schoolId: string }) {
+  const { data, isLoading, error } = useAttendanceOverview(schoolId);
+  if (error) return null;
+  return (
+    <section className="space-y-2">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-sm font-medium text-slate-500">Attendance · today{data?.term ? ` · ${data.term.name}` : ""}</h2>
+        <Link href="/attendance" className="text-sm text-primary hover:underline">Take a register</Link>
+      </div>
+      {isLoading || !data ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1].map((i) => <Skeleton key={i} className="h-[108px]" />)}</div>
+      ) : !data.term && !data.classesTaken ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatsCard title="Attendance today" value="Holiday" icon={ClipboardCheck} note="Today isn't in a term, so no registers are needed" />
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatsCard title="Attendance today" value={data.rate === null ? "—" : `${data.rate}%`} icon={ClipboardCheck}
+            note={data.days ? `${data.present + data.late} of ${data.days} students in · ${data.absent} absent` : "No registers taken yet today"}
+            tone={data.rate !== null && data.rate < 80 ? "bad" : "neutral"} />
+          <StatsCard title="Registers taken" value={`${data.classesTaken} / ${data.classesTotal}`} icon={Users}
+            note={data.notTaken.length
+              ? `Still to take: ${data.notTaken.slice(0, 3).map((c) => c.name).join(", ")}${data.notTaken.length > 3 ? ` and ${data.notTaken.length - 3} more` : ""}`
+              : !data.registersExpected ? "No registers expected today" : "Every class is marked"}
+            tone={data.notTaken.length ? "bad" : "neutral"} />
+        </div>
+      )}
+    </section>
   );
 }
 
