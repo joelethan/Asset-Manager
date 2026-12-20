@@ -840,7 +840,7 @@ export const attendanceApi = {
     apiClient.get(`/schools/${schoolId}/attendance/register${attendanceQuery({ classId, date })}`),
   saveRegister: (
     schoolId: string,
-    body: { classId: string; date: string; records: { studentId: string; status: AttendanceStatus; note?: string | null }[] },
+    body: { classId: string; date: string; version?: string | null; records: { studentId: string; status: AttendanceStatus; note?: string | null }[] },
   ) => apiClient.put(`/schools/${schoolId}/attendance/register`, body),
   summary: (schoolId: string, p: { yearId: string; classId: string; termId?: string }) =>
     apiClient.get(`/schools/${schoolId}/attendance/summary${attendanceQuery(p)}`),

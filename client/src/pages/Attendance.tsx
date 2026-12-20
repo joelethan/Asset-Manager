@@ -171,6 +171,7 @@ function TakeRegister() {
       {
         classId: register.classId,
         date: register.date,
+        version: register.version,
         records: register.students.map((s) => ({ studentId: s.studentId, status: marks[s.studentId].status, note: marks[s.studentId].note.trim() || null })),
       },
       {
