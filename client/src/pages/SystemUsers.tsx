@@ -1,4 +1,5 @@
 import { useUrlTab } from "@/hooks/use-url-tab";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { useCurrentRole } from "@/context/TenantContext";
 import {
     AlertDialog,
@@ -21,6 +22,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { PeopleTab } from "../components/users/PeopleTab";
 import { adminApi } from "../lib/api";
+import { errorMessage } from "../lib/chat-stream";
 import { fetchJson, REFRESH_ON_OPEN } from "../lib/fetch-json";
 
 interface SystemUser {
@@ -57,10 +59,8 @@ export default function SystemUsers() {
         setPendingResetUser(null);
         try {
             const response = await adminApi.triggerUserPasswordReset(userId);
+            if (!response.ok) throw new Error(await errorMessage(response, "Unable to send reset email."));
             const payload = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(payload?.message || payload?.error?.message || "Unable to send reset email.");
-            }
             setStatusMessage({ type: "success", text: payload?.message || "Reset email sent successfully." });
         } catch (err) {
             setStatusMessage({ type: "error", text: err instanceof Error ? err.message : "Unable to send reset email." });
@@ -126,6 +126,7 @@ export default function SystemUsers() {
                                     onChange={(e) => setSearch(e.target.value)}
                                     className="max-w-xs"
                                 />
+                                <RefreshButton onRefresh={() => superAdminsQuery.refetch()} refreshing={superAdminsQuery.isRefetching} />
                             </CardHeader>
                             <CardContent>
                                 <div className="overflow-x-auto">

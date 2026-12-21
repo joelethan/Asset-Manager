@@ -1,4 +1,5 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -83,6 +84,7 @@ export default function PlatformSubscriptions() {
                 ))}
               </SelectContent>
             </Select>
+            <RefreshButton onRefresh={() => list.refetch()} refreshing={list.isRefetching} />
           </div>
 
           <div className="overflow-x-auto rounded-md border">

@@ -1,4 +1,5 @@
 import { useUrlTab } from "@/hooks/use-url-tab";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { useCurrentRole } from "@/context/TenantContext";
 import { canManageSchoolSetup } from "@/lib/roles";
 import SubmitButton from "@/components/common/SubmitButton";
@@ -39,12 +40,11 @@ import {
     type DirectoryGuardian,
 } from "@/hooks/use-guardians";
 import { useStudents } from "@/hooks/use-students";
-import { useToast } from "@/hooks/use-toast";
 import { guardiansApi } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
 import { CONTACT_FILTER_LABEL, firstFew, SMS_STATUS, type ContactFilter } from "@/lib/guardians";
 import { groupForPicking } from "@/lib/streams";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowDown, ArrowUp, Edit, Mail, Phone, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,7 +54,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import Select from "react-select";
 import { ClassMessageForm } from "./GuardianClassMessage";
-import { AddGuardianDialog, GuardianCoverageCard } from "./GuardianTools";
+import { AddGuardianDialog, GuardianCoverageCard, InlineNotice, type Notice } from "./GuardianTools";
 
 type Guardian = DirectoryGuardian;
 type StudentLink = Guardian["students"][number];
@@ -102,7 +102,13 @@ export default function Guardians() {
     const canManage = canManageSchoolSetup(currentRole);
     const { selectedTenant } = useTenant();
     const schoolId = selectedTenant?.id;
-    const { toast } = useToast();
+    const [notice, setNotice] = useState<Notice | null>(null);
+    // Success notes fade on their own; errors stay until dismissed
+    useEffect(() => {
+        if (notice?.tone !== "success") return;
+        const t = setTimeout(() => setNotice(null), 6000);
+        return () => clearTimeout(t);
+    }, [notice]);
     const { data: students, isLoading: studentsLoading } = useStudents(schoolId);
     const updateGuardianMutation = useUpdateGuardian();
     const deleteGuardianMutation = useDeleteGuardian();
@@ -134,6 +140,7 @@ export default function Guardians() {
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
     useEffect(() => setPage(1), [search, classId, contact, perPage]);
 
+    const queryClient = useQueryClient();
     const directory = useGuardianDirectory(schoolId, {
         page,
         pageSize: perPage,
@@ -205,7 +212,7 @@ export default function Guardians() {
         setEditError(null);
         try {
             await updateGuardianMutation.mutateAsync({ guardianId: editingGuardian.id, data: editForm });
-            toast({ title: `Saved ${editForm.firstName} ${editForm.lastName}`.trim() });
+            setNotice({ tone: "success", text: `Saved ${`${editForm.firstName} ${editForm.lastName}`.trim()}.` });
             setEditingGuardian(null);
         } catch (e) {
             setEditError((e as Error).message || "Couldn't save the guardian.");
@@ -217,9 +224,9 @@ export default function Guardians() {
         const name = guardianName(deleting);
         try {
             await deleteGuardianMutation.mutateAsync({ guardianId: deleting.id });
-            toast({ title: `Deleted ${name}` });
+            setNotice({ tone: "success", text: `Deleted ${name}.` });
         } catch (e) {
-            toast({ variant: "destructive", title: "Couldn't delete the guardian", description: (e as Error).message });
+            setNotice({ tone: "error", text: (e as Error).message || "Couldn't delete the guardian." });
         } finally {
             setDeleting(null);
         }
@@ -230,7 +237,7 @@ export default function Guardians() {
         try {
             await setPrimaryMutation.mutateAsync({ studentId, guardianId });
         } catch (e) {
-            toast({ variant: "destructive", title: "Couldn't set the primary guardian", description: (e as Error).message });
+            setNotice({ tone: "error", text: (e as Error).message || "Couldn't set the primary guardian." });
         } finally {
             setSetPrimaryLoading(null);
         }
@@ -307,7 +314,7 @@ export default function Guardians() {
                 setMessageError(await errorMessage(res, "Couldn't send the message. Please try again."));
                 return; // keep what they typed
             }
-            toast({ title: "Message sent", description: recipient ? `Sent to ${guardianName(recipient)} (${recipient.email}).` : undefined });
+            setNotice({ tone: "success", text: recipient ? `Message sent to ${guardianName(recipient)} (${recipient.email}).` : "Message sent." });
             resetMessageForm();
         } catch (err) {
             setMessageError((err as Error)?.message || "Couldn't send the message. Check your connection and try again.");
@@ -316,6 +323,11 @@ export default function Guardians() {
 
     return (
         <AppLayout title="Guardians" description="Manage guardians for students." breadcrumbs={[{ label: "Guardians" }]}>
+            {notice && (
+                <div className="mb-4">
+                    <InlineNotice notice={notice} onDismiss={() => setNotice(null)} />
+                </div>
+            )}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className={`grid w-full border-b ${canManage ? "grid-cols-2" : "grid-cols-1"}`}>
                     <TabsTrigger value="guardians">Guardians List</TabsTrigger>
@@ -342,6 +354,10 @@ export default function Guardians() {
                                 <CardDescription className="mr-auto">
                                     {directory.isLoading ? "Loading guardians…" : `${total} guardian${total === 1 ? "" : "s"}${filtered ? " match" : ""}`}
                                 </CardDescription>
+                                <RefreshButton
+                                    onRefresh={() => queryClient.invalidateQueries({ queryKey: ["guardians"] })}
+                                    refreshing={directory.isRefetching}
+                                />
                                 {canManage && (
                                     <Button size="sm" className="gap-1" onClick={() => setAdding({})}>
                                         <Plus className="h-4 w-4" /> Add guardian
@@ -678,6 +694,7 @@ export default function Guardians() {
                 studentOptions={studentOptions}
                 studentsLoading={studentsLoading}
                 presetStudentId={adding?.studentId}
+                onAdded={(text) => setNotice({ tone: "success", text })}
             />
 
             {/* Edit: details, SMS opt-out, and which students they're primary for */}

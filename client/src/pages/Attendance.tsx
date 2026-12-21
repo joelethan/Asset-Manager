@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { AlertCircle, BarChart3, CheckCheck, ClipboardCheck, Download, Loader2, Save, type LucideIcon } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -403,6 +404,7 @@ function Reports() {
             </SelectContent>
           </Select>
         </div>
+        {classId && <RefreshButton onRefresh={() => summary.refetch()} refreshing={summary.isRefetching} />}
         {rows.length > 0 && (
           <Button variant="outline" onClick={exportCsv}>
             <Download className="mr-2 h-4 w-4" /> Export

@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Eye, FileDown, Pencil, Plus, Search, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ export function AuditTrail({ scope, showPeopleFilter, showSchoolFilter }: { scop
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
             <Input value={search} onChange={(e) => setSearch(e.target.value)} onBlur={() => setQ(search)} placeholder="Search, e.g. a student's name" className="pl-9" />
           </form>
+          <RefreshButton onRefresh={() => list.refetch()} refreshing={list.isRefetching && !list.isFetchingNextPage} />
           {showSchoolFilter && (
             <Select value={schoolId || "ALL"} onValueChange={(v) => { setSchoolId(v === "ALL" ? "" : v); setActorId(""); }}>
               <SelectTrigger loading={schoolsLoading}><SelectValue /></SelectTrigger>

@@ -1,4 +1,5 @@
 import { useCurrentRole } from "@/context/TenantContext";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { adminApi, lifecycleApi, usersApi } from "@/lib/api";
+import { errorMessage } from "@/lib/chat-stream";
 import { AddUserDialog } from "./AddUserDialog";
 import { EditRoleDialog } from "./EditRoleDialog";
 import { ReasonDialog } from "./ReasonDialog";
@@ -98,15 +100,11 @@ export function PeopleTab({ onStatus }: { onStatus: (s: Status) => void }) {
     setSendingId(p.id);
     try {
       const res = await adminApi.triggerUserPasswordReset(p.id);
-      const payload = await res.json().catch(() => ({}));
-      onStatus({
-        type: res.ok ? "success" : "error",
-        text: res.ok
-          ? invite
-            ? `Invite sent again to ${p.email}.`
-            : `Reset link sent to ${p.email}.`
-          : payload?.message || payload?.error?.message || `Couldn't send the ${invite ? "invite" : "reset link"}. Try again.`,
-      });
+      onStatus(
+        res.ok
+          ? { type: "success", text: invite ? `Invite sent again to ${p.email}.` : `Reset link sent to ${p.email}.` }
+          : { type: "error", text: await errorMessage(res, `Couldn't send the ${invite ? "invite" : "reset link"}. Try again.`) },
+      );
     } catch {
       onStatus({ type: "error", text: `Couldn't send the ${invite ? "invite" : "reset link"}. Check your connection.` });
     } finally {
@@ -127,8 +125,7 @@ export function PeopleTab({ onStatus }: { onStatus: (s: Status) => void }) {
     setRemoving(true);
     try {
       const res = await usersApi.removeFromSchool(p.id);
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload?.message || "Unable to remove this person.");
+      if (!res.ok) throw new Error(await errorMessage(res, "Unable to remove this person."));
       onStatus({ type: "success", text: `${fullName(p)} was removed from this school.` });
       load();
     } catch (err) {
@@ -144,11 +141,10 @@ export function PeopleTab({ onStatus }: { onStatus: (s: Status) => void }) {
   const confirmDelete = async ({ reason }: { reason: string }) => {
     if (!pendingDelete) return;
     const res = await lifecycleApi.deleteUser(pendingDelete.id, reason);
+    // Shown inside the dialog, which stays open
+    if (!res.ok) throw new Error(await errorMessage(res, "Unable to delete this account."));
     const payload = await res.json().catch(() => ({}));
-    onStatus({
-      type: res.ok ? "success" : "error",
-      text: res.ok ? payload?.message || "Account deleted." : payload?.message || "Unable to delete this account.",
-    });
+    onStatus({ type: "success", text: payload?.message || payload?.data?.message || "Account deleted." });
     if (res.ok) {
       setPendingDelete(null);
       load();
@@ -215,6 +211,7 @@ export function PeopleTab({ onStatus }: { onStatus: (s: Status) => void }) {
               ))}
             </SelectContent>
           </Select>
+          <RefreshButton onRefresh={() => peopleQuery.refetch()} refreshing={peopleQuery.isRefetching} />
           {filtered && (
             <Button
               variant="ghost"

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, Circle, LogOut, Search, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -58,7 +59,7 @@ export default function PlatformActivity() {
 function UsersList({ onPick }: { onPick: (id: string) => void }) {
   const [search, setSearch] = useState("");
   const [school, setSchool] = useState("ALL");
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ["platform-activity-users"],
     queryFn: async (): Promise<ActivityUser[]> => {
       const res = await activityApi.users();
@@ -120,6 +121,7 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or email" className="pl-9" />
             </div>
+            <RefreshButton onRefresh={() => refetch()} refreshing={isRefetching} />
             <Select value={school} onValueChange={setSchool}>
               <SelectTrigger loading={isLoading} className="sm:w-64">
                 <SelectValue />
@@ -214,7 +216,7 @@ function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }
     await queryClient.invalidateQueries({ queryKey: ["platform-activity-sessions", userId] });
     await queryClient.invalidateQueries({ queryKey: ["platform-activity-users"] });
   };
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ["platform-activity-sessions", userId],
     queryFn: async (): Promise<ActivitySessions> => {
       const res = await activityApi.sessions(userId);
@@ -225,9 +227,12 @@ function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }
   return (
     <Card className="border-slate-200">
       <CardContent className="pt-6">
-        <button type="button" onClick={onBack} className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
-          <ArrowLeft className="h-4 w-4" /> All people
-        </button>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+            <ArrowLeft className="h-4 w-4" /> All people
+          </button>
+          <RefreshButton onRefresh={() => refetch()} refreshing={isRefetching} />
+        </div>
         {isLoading ? (
           <div className="space-y-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
         ) : error ? (

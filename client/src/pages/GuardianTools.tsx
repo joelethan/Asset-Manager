@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Select from "react-select";
-import { AlertTriangle, CheckCircle2, MailX, UserX, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, MailX, UserX, Users, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,13 +10,37 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select as ShadSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/hooks/use-toast";
 import { useGuardianCoverage, type CoverageGroup, type CoverageRow } from "@/hooks/use-guardians";
 import { guardiansApi } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
 import { RELATIONS } from "@/lib/guardians";
 
 export type StudentOption = { value: string; label: string };
+
+// ---- Inline notices (the app doesn't use toasts) ----
+
+export interface Notice {
+  tone: "success" | "error";
+  text: string;
+}
+
+/** A dismissible line of feedback shown in place, next to what the person just did. */
+export function InlineNotice({ notice, onDismiss }: { notice: Notice | null; onDismiss: () => void }) {
+  if (!notice) return null;
+  const ok = notice.tone === "success";
+  return (
+    <div
+      role={ok ? "status" : "alert"}
+      className={`flex items-start gap-2 rounded-md border px-3 py-2 text-sm ${ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"}`}
+    >
+      {ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />}
+      <span className="mr-auto">{notice.text}</span>
+      <button type="button" onClick={onDismiss} aria-label="Dismiss" className="opacity-60 hover:opacity-100">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
 
 // ---- Add a guardian ----
 
@@ -27,13 +51,14 @@ interface AddProps {
   studentsLoading?: boolean;
   /** Opened for one student (from "Students with no guardian"): picked, and made primary */
   presetStudentId?: string;
+  /** Told when the guardian is added, to show it on the page */
+  onAdded?: (text: string) => void;
 }
 
 const emptyForm = { studentId: "", firstName: "", lastName: "", email: "", phone: "", relation: "Mother", primary: true };
 
 /** Add a guardian for a student, without leaving the Guardians page. */
-export function AddGuardianDialog({ open, onClose, studentOptions, studentsLoading, presetStudentId }: AddProps) {
-  const { toast } = useToast();
+export function AddGuardianDialog({ open, onClose, studentOptions, studentsLoading, presetStudentId, onAdded }: AddProps) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +93,7 @@ export function AddGuardianDialog({ open, onClose, studentOptions, studentsLoadi
         return;
       }
       await queryClient.invalidateQueries({ queryKey: ["guardians"] });
-      toast({ title: `Added ${form.firstName.trim()} ${form.lastName.trim()}`, description: student ? `Guardian of ${student.label}` : undefined });
+      onAdded?.(`Added ${form.firstName.trim()} ${form.lastName.trim()}${student ? ` as guardian of ${student.label}` : ""}.`);
       onClose();
     } catch {
       setError("Couldn't reach Atom. Check your connection and try again.");
@@ -265,26 +290,28 @@ function CoverageList({
   onOpenStudent: (studentNo?: string) => void;
   onFindStudent: (name: string) => void;
 }) {
-  const { toast } = useToast();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const makePrimary = async (row: CoverageRow, guardianId: string, name: string) => {
     setBusy(`${row.id}-${guardianId}`);
+    setNotice(null);
     try {
       const res = await guardiansApi.setPrimary(row.id, guardianId);
       if (!res.ok) throw new Error(await errorMessage(res, "Couldn't set the primary guardian."));
-      toast({ title: `${name} is now ${row.name}'s primary guardian` });
+      setNotice({ tone: "success", text: `${name} is now ${row.name}'s primary guardian.` });
       await queryClient.invalidateQueries({ queryKey: ["guardians"] });
     } catch (e) {
-      toast({ variant: "destructive", title: "Couldn't set the primary guardian", description: (e as Error).message });
+      setNotice({ tone: "error", text: (e as Error).message || "Couldn't set the primary guardian." });
     } finally {
       setBusy(null);
     }
   };
 
   return (
-    <div className="max-h-[60vh] overflow-y-auto">
+    <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+      <InlineNotice notice={notice} onDismiss={() => setNotice(null)} />
       <ul className="divide-y">
         {group.students.map((row) => (
           <li key={row.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
