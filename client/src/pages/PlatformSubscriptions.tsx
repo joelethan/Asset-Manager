@@ -174,7 +174,7 @@ function BillingToggle({ school }: { school: PlatformSubscriptionRow["school"] }
   const queryClient = useQueryClient();
   const { refreshProfile } = useProfile();
   const [saving, setSaving] = useState(false);
-  const enabled = school.billing_enabled !== false;
+  const enabled = school.billing_enabled === true;
 
   const toggle = async (next: boolean) => {
     setSaving(true);
@@ -283,7 +283,7 @@ function RecordPaymentDialog({ row, onClose }: { row: PlatformSubscriptionRow | 
             <div className="space-y-1 sm:col-span-2">
               <Label>Plan</Label>
               <Select value={form.planId} onValueChange={set("planId")} disabled={plans.isLoading}>
-                <SelectTrigger>
+                <SelectTrigger loading={plans.isLoading}>
                   <SelectValue placeholder={plans.isLoading ? "Loading plans…" : "Choose a plan"} />
                 </SelectTrigger>
                 <SelectContent>
@@ -471,7 +471,7 @@ function ChangePlanDialog({ row, onClose }: { row: PlatformSubscriptionRow | nul
           <div className="space-y-2">
             <Label>New plan</Label>
             <Select value={form.planId} onValueChange={set("planId")}>
-              <SelectTrigger>
+              <SelectTrigger loading={plans.isLoading}>
                 <SelectValue placeholder={plans.isLoading ? "Loading plans…" : "Choose a plan"} />
               </SelectTrigger>
               <SelectContent>

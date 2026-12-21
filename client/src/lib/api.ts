@@ -141,7 +141,7 @@ export const schoolsApi = {
   create: (data: unknown) => apiClient.post("/schools", data),
   get: (id: string) => apiClient.get(`/schools/${id}`),
   /** logoUrl: an image uploaded through Atom, or "" to remove it */
-  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean; chatsEnabled?: boolean }) => apiClient.patch(`/schools/${id}`, data),
+  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean; chatsEnabled?: boolean; attendanceEnabled?: boolean }) => apiClient.patch(`/schools/${id}`, data),
   /** Support (SUPER_ADMIN) only: switch a school's billing module on or off */
   setBillingEnabled: (id: string, billingEnabled: boolean) => apiClient.patch(`/schools/${id}`, { billingEnabled }),
 };
@@ -314,6 +314,18 @@ export const gradesApi = {
 export const guardiansApi = {
   create: (data: unknown) => apiClient.post(`/guardians`, data),
   getGuardians: (schoolId: string) => apiClient.get(`/guardians?schoolId=${schoolId}`),
+  /** One page of guardians, searched/filtered/sorted on the server */
+  directory: (
+    schoolId: string,
+    p: { page?: number; pageSize?: number; search?: string; classId?: string; studentId?: string; contact?: string; sort?: "asc" | "desc" },
+  ) => {
+    const q = new URLSearchParams({ schoolId });
+    for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== "") q.set(k, String(v));
+    return apiClient.get(`/guardians/directory?${q.toString()}`);
+  },
+  /** Students no message can reach (no guardian, no primary, primary without email) */
+  coverage: (schoolId: string, classId?: string) =>
+    apiClient.get(`/guardians/coverage?schoolId=${encodeURIComponent(schoolId)}${classId ? `&classId=${encodeURIComponent(classId)}` : ""}`),
   delete: (guardianId: string) => apiClient.delete(`/guardians/${guardianId}`),
   update: (guardianId: string, data: unknown) => apiClient.patch(`/guardians/${guardianId}`, data),
   removeFromStudent: (studentId: string, guardianId: string) =>
@@ -373,6 +385,8 @@ export const usersApi = {
     role: string;
     phone?: string;
   }) => apiClient.post("/users", data),
+  /** Before adding someone: is the email new, an existing account to add back, or not possible here? */
+  lookup: (email: string) => apiClient.get(`/users/lookup?email=${encodeURIComponent(email)}`),
   /** School admin: remove the person from the current school only (their account is kept). */
   removeFromSchool: (userId: string) => apiClient.delete(`/users/${userId}/membership`),
   /** School admin: change the person's role at the current school only. */

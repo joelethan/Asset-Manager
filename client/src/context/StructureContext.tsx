@@ -251,3 +251,14 @@ export const useStructure = () => {
     if (!ctx) throw new Error("useStructure must be used within a StructureProvider");
     return ctx;
 };
+
+/**
+ * True while the school's structure (years, terms, classes, subjects) isn't loaded for `schoolId` yet:
+ * select fields fed by it show a spinner until then. False once it loads or fails.
+ */
+export function useStructureLoading(schoolId?: string | null): boolean {
+    const { isLoading, structureSchoolId, error } = useStructure();
+    if (!schoolId) return false;
+    return isLoading || (structureSchoolId !== schoolId && !error);
+}
+

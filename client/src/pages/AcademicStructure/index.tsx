@@ -374,7 +374,7 @@ function AcademicYearsSection({
   // Teachers and bursars can view the structure but not change it
   const canManage = canManageSchoolSetup(useCurrentRole());
   const { data: years, isLoading: yearsLoading } = useAcademicYears(schoolId);
-  const { data: templates } = useTermTemplates(schoolId);
+  const { data: templates, isLoading: templatesLoading } = useTermTemplates(schoolId);
   const templatesToUse = templates ?? initialTemplates ?? [];
   const { mutate: createYear, isPending: isCreatingYear } =
     useCreateAcademicYear();
@@ -598,7 +598,7 @@ function AcademicYearsSection({
 
               <div>
                 <Label htmlFor="term-template">Term Template</Label>
-                {!templatesToUse || templatesToUse.length === 0 ? (
+                {!templatesLoading && (!templatesToUse || templatesToUse.length === 0) ? (
                   <p className="text-sm text-slate-500">
                     Create a term template first
                   </p>
@@ -610,7 +610,7 @@ function AcademicYearsSection({
                       rules={{ required: "Please select a template" }}
                       render={({ field }) => (
                         <Select value={field.value} onValueChange={field.onChange}>
-                          <SelectTrigger id="term-template">
+                          <SelectTrigger loading={templatesLoading} id="term-template">
                             <SelectValue placeholder="Select a template..." />
                           </SelectTrigger>
                           <SelectContent>

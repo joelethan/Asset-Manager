@@ -20,7 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useStructure } from "@/context/StructureContext";
+import { useStructure, useStructureLoading } from "@/context/StructureContext";
 import { useTenant } from "@/context/TenantContext";
 import { useTask } from "@/lib/pending-tasks";
 import { promotionsApi, type PromotionDecision, type PromotionOverview, type PromotionPreview, type PromotionResult } from "@/lib/api";
@@ -38,6 +38,7 @@ export default function Promotions() {
   const { selectedTenant } = useTenant();
   const schoolId = selectedTenant?.id;
   const { structure, structureSchoolId, fetchStructure } = useStructure();
+  const structureLoading = useStructureLoading(schoolId);
   const queryClient = useQueryClient();
 
   // Load this school's years and classes (also after switching school)
@@ -240,7 +241,7 @@ export default function Promotions() {
                 <Label htmlFor="pr-year">Academic year finishing</Label>
               </div>
               <Select value={fromYearId} onValueChange={(v) => { setFromYearId(v); setResults(null); }}>
-                <SelectTrigger id="pr-year">
+                <SelectTrigger loading={structureLoading} id="pr-year">
                   <SelectValue placeholder="Choose a year" />
                 </SelectTrigger>
                 <SelectContent>
@@ -280,7 +281,7 @@ export default function Promotions() {
                 </div>
               </div>
               <Select value={classId} onValueChange={(v) => { setClassId(v); setResults(null); }}>
-                <SelectTrigger id="pr-class">
+                <SelectTrigger loading={structureLoading} id="pr-class">
                   <SelectValue placeholder="Choose a class" />
                 </SelectTrigger>
                 <SelectContent>

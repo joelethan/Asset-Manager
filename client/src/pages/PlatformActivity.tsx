@@ -121,7 +121,7 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or email" className="pl-9" />
             </div>
             <Select value={school} onValueChange={setSchool}>
-              <SelectTrigger className="sm:w-64">
+              <SelectTrigger loading={isLoading} className="sm:w-64">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

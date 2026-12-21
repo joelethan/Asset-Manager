@@ -21,56 +21,50 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
     SelectContent,
+    SelectGroup,
     SelectItem,
+    SelectLabel,
     SelectTrigger,
     SelectValue,
     Select as ShadSelect,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTenant } from "@/context/TenantContext";
-import { useDeleteGuardian, useGuardians, useSetPrimaryGuardian, useUpdateGuardian } from "@/hooks/use-guardians";
+import {
+    useDeleteGuardian,
+    useGuardianDirectory,
+    useSetPrimaryGuardian,
+    useUpdateGuardian,
+    type DirectoryGuardian,
+} from "@/hooks/use-guardians";
 import { useStudents } from "@/hooks/use-students";
 import { useToast } from "@/hooks/use-toast";
 import { guardiansApi } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
+import { CONTACT_FILTER_LABEL, firstFew, SMS_STATUS, type ContactFilter } from "@/lib/guardians";
+import { groupForPicking } from "@/lib/streams";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ArrowDown, ArrowUp, Edit, Mail, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, Edit, Mail, Phone, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useStructure } from "@/context/StructureContext";
+import { useStructure, useStructureLoading } from "@/context/StructureContext";
 import { useLocation } from "wouter";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import Select from "react-select";
 import { ClassMessageForm } from "./GuardianClassMessage";
+import { AddGuardianDialog, GuardianCoverageCard } from "./GuardianTools";
 
-interface StudentGuardian {
-    id: string;
-    relation?: string;
-    is_primary?: boolean;
-    student?: {
-        id: string;
-        first_name: string;
-        last_name: string;
-        student_no?: string;
-        reg_no?: string;
-    };
-}
-
-interface Guardian {
-    id: string;
-    first_name: string;
-    last_name: string;
-    email?: string;
-    phone?: string;
-    students: StudentGuardian[];
-}
+type Guardian = DirectoryGuardian;
+type StudentLink = Guardian["students"][number];
 
 interface GuardianDetails {
     firstName: string;
     lastName: string;
     email: string;
     phone: string;
+    smsOptOut: boolean;
 }
 
 interface MessageFormData {
@@ -93,7 +87,14 @@ interface SentMessage {
 }
 
 const guardianName = (g: Pick<Guardian, "first_name" | "last_name">) => `${g.first_name ?? ""} ${g.last_name ?? ""}`.trim();
-const studentName = (s?: StudentGuardian["student"]) => (s ? `${s.first_name ?? ""} ${s.last_name ?? ""}`.trim() : "a student");
+const studentName = (s?: StudentLink["student"]) => (s ? `${s.first_name ?? ""} ${s.last_name ?? ""}`.trim() : "a student");
+const ALL_CLASSES = "all";
+
+const TONE: Record<string, string> = {
+    ok: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    warn: "bg-amber-50 text-amber-800 border-amber-200",
+    muted: "bg-slate-100 text-slate-600 border-slate-200",
+};
 
 export default function Guardians() {
     const currentRole = useCurrentRole();
@@ -103,32 +104,73 @@ export default function Guardians() {
     const schoolId = selectedTenant?.id;
     const { toast } = useToast();
     const { data: students, isLoading: studentsLoading } = useStudents(schoolId);
-    const { data: guardians = [], isLoading: guardiansLoading, error: guardiansError } = useGuardians(schoolId);
     const updateGuardianMutation = useUpdateGuardian();
     const deleteGuardianMutation = useDeleteGuardian();
     const setPrimaryMutation = useSetPrimaryGuardian();
 
     const [activeTab, setActiveTab] = useUrlTab(["guardians", "messages"], "guardians");
 
-    // Edit dialog
+    // Edit, add, delete and message history
     const [editingGuardian, setEditingGuardian] = useState<Guardian | null>(null);
     const [editForm, setEditForm] = useState<GuardianDetails | null>(null);
     const [editError, setEditError] = useState<string | null>(null);
-
-    // Delete confirmation and message history
+    const [adding, setAdding] = useState<{ studentId?: string } | null>(null);
     const [deleting, setDeleting] = useState<Guardian | null>(null);
     const [historyFor, setHistoryFor] = useState<Guardian | null>(null);
+    const [setPrimaryLoading, setSetPrimaryLoading] = useState<string | null>(null);
 
-    const [setPrimaryLoading, setSetPrimaryLoading] = useState<Set<string>>(new Set());
+    // List filters: searched, filtered, sorted and paged on the server
+    const [searchInput, setSearchInput] = useState("");
     const [search, setSearch] = useState("");
+    useEffect(() => {
+        const t = setTimeout(() => setSearch(searchInput.trim()), 300);
+        return () => clearTimeout(t);
+    }, [searchInput]);
+    const [classId, setClassId] = useState(ALL_CLASSES);
+    const [contact, setContact] = useState<ContactFilter>("all");
     const [sortDesc, setSortDesc] = useState(false);
     const [page, setPage] = useState(1);
-    const [perPage, setPerPage] = useState(10);
+    const [perPage, setPerPage] = useState(25);
+    const [expanded, setExpanded] = useState<Set<string>>(new Set());
+    useEffect(() => setPage(1), [search, classId, contact, perPage]);
+
+    const directory = useGuardianDirectory(schoolId, {
+        page,
+        pageSize: perPage,
+        search: search || undefined,
+        classId: classId === ALL_CLASSES ? undefined : classId,
+        contact,
+        sort: sortDesc ? "desc" : "asc",
+    });
+    const pageGuardians = directory.data?.items ?? [];
+    const total = directory.data?.total ?? 0;
+    const totalPages = Math.max(1, Math.ceil(total / perPage));
+    const start = (page - 1) * perPage;
+    const filtered = !!search || classId !== ALL_CLASSES || contact !== "all";
+
+    // Classes (and streams) to filter by
+    const { structure, structureSchoolId, fetchStructure, setStudentDetails } = useStructure();
+    useEffect(() => {
+        if (schoolId && structureSchoolId !== schoolId) void fetchStructure(schoolId);
+    }, [schoolId, structureSchoolId, fetchStructure]);
+    const structureLoading = useStructureLoading(schoolId);
+    const classGroups = useMemo(
+        () => groupForPicking(((structure?.definitionsOptions ?? []) as any[]).filter((c) => !c.is_archived)),
+        [structure],
+    );
+    const classLabel = useMemo(() => {
+        if (classId === ALL_CLASSES) return undefined;
+        for (const g of classGroups) {
+            if (g.key === classId) return g.isStreams ? `${g.label} (all streams)` : g.label;
+            const item = g.items.find((c: any) => c.id === classId);
+            if (item) return (item as any).name as string;
+        }
+        return undefined;
+    }, [classGroups, classId]);
 
     // Open a student on the Students page's Student Details tab (it loads them)
-    const { setStudentDetails } = useStructure();
     const [, navigate] = useLocation();
-    const openStudent = (studentNo?: string) => {
+    const openStudent = (studentNo?: string | null) => {
         if (!studentNo) return;
         setStudentDetails({ identity: studentNo, details: null, loading: false });
         navigate("/students?tab=view-student");
@@ -139,18 +181,6 @@ export default function Guardians() {
         label: `${s.first_name} ${s.last_name} (${[s.student_no, s.reg_no].filter(Boolean).join(" · ")})`,
     }));
 
-    /** Each student's guardians, from the guardian list: who a message to that student goes to */
-    const guardiansByStudent = useMemo(() => {
-        const map = new Map<string, { guardian: Guardian; isPrimary: boolean }[]>();
-        for (const g of guardians as Guardian[]) {
-            for (const sg of g.students ?? []) {
-                if (!sg.student?.id) continue;
-                map.set(sg.student.id, [...(map.get(sg.student.id) ?? []), { guardian: g, isPrimary: !!sg.is_primary }]);
-            }
-        }
-        return map;
-    }, [guardians]);
-
     const handleEditGuardian = (guardian: Guardian) => {
         setEditingGuardian(guardian);
         setEditForm({
@@ -158,9 +188,16 @@ export default function Guardians() {
             lastName: guardian.last_name || "",
             email: guardian.email || "",
             phone: guardian.phone || "",
+            smsOptOut: !!guardian.sms_opt_out,
         });
         setEditError(null);
     };
+    // Keep the open edit dialog's student links current after "Make primary"
+    useEffect(() => {
+        if (!editingGuardian) return;
+        const fresh = pageGuardians.find((g) => g.id === editingGuardian.id);
+        if (fresh && fresh !== editingGuardian) setEditingGuardian(fresh);
+    }, [pageGuardians, editingGuardian]);
 
     const handleEditSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -189,43 +226,30 @@ export default function Guardians() {
     };
 
     const handleSetPrimary = async (studentId: string, guardianId: string) => {
-        const key = `${studentId}-${guardianId}`;
-        setSetPrimaryLoading((prev) => new Set(prev).add(key));
+        setSetPrimaryLoading(`${studentId}-${guardianId}`);
         try {
             await setPrimaryMutation.mutateAsync({ studentId, guardianId });
         } catch (e) {
             toast({ variant: "destructive", title: "Couldn't set the primary guardian", description: (e as Error).message });
         } finally {
-            setSetPrimaryLoading((prev) => {
-                const next = new Set(prev);
-                next.delete(key);
-                return next;
-            });
+            setSetPrimaryLoading(null);
         }
     };
 
-    const filteredGuardians = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        if (!q) return guardians;
-        return guardians.filter((g: any) => {
-            const studentNames = (g.students || []).map((sg: any) => `${sg.student?.first_name || ""} ${sg.student?.last_name || ""}`).join(" ");
-            return [g.first_name, g.last_name, g.email, g.phone, studentNames]
-                .filter(Boolean)
-                .some((v) => v!.toLowerCase().includes(q));
-        });
-    }, [guardians, search]);
+    const clearFilters = () => {
+        setSearchInput("");
+        setSearch("");
+        setClassId(ALL_CLASSES);
+        setContact("all");
+    };
 
-    // Sorted by name (last name, then first), then one page of it
-    const sortedGuardians = useMemo(() => {
-        const key = (g: Guardian) => `${g.last_name ?? ""} ${g.first_name ?? ""}`.trim().toLowerCase();
-        const out = [...(filteredGuardians as Guardian[])].sort((a, b) => key(a).localeCompare(key(b)));
-        return sortDesc ? out.reverse() : out;
-    }, [filteredGuardians, sortDesc]);
-    const total = sortedGuardians.length;
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    const currentPage = Math.min(page, totalPages);
-    const start = (currentPage - 1) * perPage;
-    const pageGuardians = sortedGuardians.slice(start, start + perPage);
+    const toggleExpanded = (id: string) =>
+        setExpanded((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
 
     // ---- Send a message ----
     const {
@@ -240,19 +264,35 @@ export default function Guardians() {
     const [messageError, setMessageError] = useState<string | null>(null);
     const [messageTo, setMessageTo] = useState<"student" | "class">("student");
 
-    // Who the message will go to: the selected student's primary guardian
+    // Who the message will go to: the selected student's primary guardian (fetched for that student only)
     const messageStudentId = watch("studentId");
-    const studentGuardians = messageStudentId ? (guardiansByStudent.get(messageStudentId) ?? []) : [];
+    const studentGuardiansQuery = useGuardianDirectory(
+        schoolId,
+        { page: 1, pageSize: 100, studentId: messageStudentId || undefined },
+        activeTab === "messages" && !!messageStudentId,
+    );
+    const studentGuardians = useMemo(
+        () =>
+            messageStudentId
+                ? (studentGuardiansQuery.data?.items ?? []).map((g) => ({
+                      guardian: g,
+                      isPrimary: !!g.students.find((sg) => sg.student?.id === messageStudentId)?.is_primary,
+                  }))
+                : [],
+        [messageStudentId, studentGuardiansQuery.data],
+    );
+    const recipientLoading = !!messageStudentId && (studentGuardiansQuery.isLoading || studentGuardiansQuery.isPlaceholderData);
     const recipient = studentGuardians.find((x) => x.isPrimary)?.guardian ?? null;
-    const recipientProblem = !messageStudentId
-        ? null
-        : !studentGuardians.length
-          ? "This student has no guardians yet. Add one from the student's details (Students → Student Details)."
-          : !recipient
-            ? `None of this student's guardians is set as primary. Click "Set Primary" next to one of them in the Guardians List: ${studentGuardians.map((x) => guardianName(x.guardian)).join(", ")}.`
-            : !recipient.email
-              ? `${guardianName(recipient)}, the primary guardian, has no email address. Add one with the edit button in the Guardians List.`
-              : null;
+    const recipientProblem =
+        !messageStudentId || recipientLoading
+            ? null
+            : !studentGuardians.length
+              ? "This student has no guardians yet. Add one with \"Add guardian\" in the Guardians List."
+              : !recipient
+                ? `None of this student's guardians is set as primary. Use Edit on one of them in the Guardians List: ${studentGuardians.map((x) => guardianName(x.guardian)).join(", ")}.`
+                : !recipient.email
+                  ? `${guardianName(recipient)}, the primary guardian, has no email address. Add one with Edit in the Guardians List.`
+                  : null;
 
     const onSendMessage = async (data: MessageFormData) => {
         setMessageError(null);
@@ -281,165 +321,235 @@ export default function Guardians() {
                     <TabsTrigger value="guardians">Guardians List</TabsTrigger>
                     {canManage && <TabsTrigger value="messages">Guardian Messages</TabsTrigger>}
                 </TabsList>
-
-                <TabsContent value="guardians">
+                <TabsContent value="guardians" className="space-y-4">
+                    {schoolId && (
+                        <GuardianCoverageCard
+                            schoolId={schoolId}
+                            classId={classId === ALL_CLASSES ? undefined : classId}
+                            classLabel={classLabel}
+                            canManage={canManage}
+                            onAddGuardian={(studentId) => setAdding({ studentId })}
+                            onOpenStudent={openStudent}
+                            onFindStudent={(name) => {
+                                setContact("all");
+                                setSearchInput(name);
+                            }}
+                        />
+                    )}
                     <Card className="border-slate-200">
-                        <CardHeader className="flex flex-col sm:flex-row sm:items-center gap-4">
-                            <div className="sm:mr-auto">
-                                <CardDescription>Total: {guardians.length} guardians</CardDescription>
-                                <CardDescription className="mt-1">To add a guardian, open the student under Students → Student Details.</CardDescription>
+                        <CardHeader className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <CardDescription className="mr-auto">
+                                    {directory.isLoading ? "Loading guardians…" : `${total} guardian${total === 1 ? "" : "s"}${filtered ? " match" : ""}`}
+                                </CardDescription>
+                                {canManage && (
+                                    <Button size="sm" className="gap-1" onClick={() => setAdding({})}>
+                                        <Plus className="h-4 w-4" /> Add guardian
+                                    </Button>
+                                )}
                             </div>
-                            <Input
-                                placeholder="Search by name, email, phone or student"
-                                value={search}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setSearch(e.target.value); setPage(1); }}
-                                className="max-w-sm"
-                            />
-                            <ShadSelect value={String(perPage)} onValueChange={(v: string) => { setPerPage(Number(v)); setPage(1); }}>
-                                <SelectTrigger className="w-28" aria-label="Guardians per page">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {[10, 25, 50, 100].map((n) => <SelectItem key={n} value={String(n)}>{n} / page</SelectItem>)}
-                                </SelectContent>
-                            </ShadSelect>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <Input
+                                    placeholder="Search name, email, phone, student or student no."
+                                    value={searchInput}
+                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchInput(e.target.value)}
+                                    className="min-w-[14rem] flex-1 sm:max-w-sm"
+                                    aria-label="Search guardians"
+                                />
+                                <ShadSelect value={classId} onValueChange={setClassId}>
+                                    <SelectTrigger loading={structureLoading} className="w-48" aria-label="Filter by class">
+                                        <SelectValue placeholder="All classes" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={ALL_CLASSES}>All classes</SelectItem>
+                                        {classGroups.map((g) =>
+                                            g.isStreams ? (
+                                                <SelectGroup key={g.key}>
+                                                    <SelectLabel>{g.label}</SelectLabel>
+                                                    <SelectItem value={g.key}>{g.label} (all streams)</SelectItem>
+                                                    {g.items.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                                                </SelectGroup>
+                                            ) : (
+                                                <SelectItem key={g.key} value={g.key}>{g.label}</SelectItem>
+                                            ),
+                                        )}
+                                    </SelectContent>
+                                </ShadSelect>
+                                <ShadSelect value={contact} onValueChange={(v) => setContact(v as ContactFilter)}>
+                                    <SelectTrigger className="w-40" aria-label="Filter by contact details">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {(Object.keys(CONTACT_FILTER_LABEL) as ContactFilter[]).map((k) => (
+                                            <SelectItem key={k} value={k}>{CONTACT_FILTER_LABEL[k]}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </ShadSelect>
+                                {filtered && (
+                                    <Button variant="ghost" size="sm" className="gap-1 text-slate-600" onClick={clearFilters}>
+                                        <X className="h-4 w-4" /> Clear
+                                    </Button>
+                                )}
+                            </div>
                         </CardHeader>
                         <CardContent>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-left table-auto border-collapse">
+                                <table className={`w-full text-left table-auto border-collapse transition-opacity ${directory.isPlaceholderData ? "opacity-60" : ""}`}>
                                     <thead>
                                         <tr className="bg-gray-100">
                                             <th className="px-3 py-2 text-sm font-medium" aria-sort={sortDesc ? "descending" : "ascending"}>
-                                                <button type="button" className="inline-flex items-center gap-1 hover:text-slate-900" onClick={() => setSortDesc((d) => !d)} title="Sort by name">
+                                                <button type="button" className="inline-flex items-center gap-1 hover:text-slate-900" onClick={() => setSortDesc((d) => !d)}>
                                                     Name {sortDesc ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />}
                                                 </button>
                                             </th>
-                                            <th className="px-3 py-2 text-sm font-medium">Email</th>
-                                            <th className="px-3 py-2 text-sm font-medium">Phone</th>
+                                            <th className="px-3 py-2 text-sm font-medium">Contact</th>
                                             <th className="px-3 py-2 text-sm font-medium">Students</th>
                                             <th className="px-3 py-2 text-sm font-medium text-right">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody aria-busy={guardiansLoading}>
-                                        {guardiansLoading && filteredGuardians.length === 0 ? (
+                                    <tbody aria-busy={directory.isFetching}>
+                                        {directory.isLoading ? (
                                             [...Array(6)].map((_, i) => (
                                                 <tr key={i} className="border-t">
-                                                    <td className="px-3 py-3"><Skeleton className="h-4 w-24" /></td>
-                                                    <td className="px-3 py-3"><Skeleton className="h-4 w-32" /></td>
-                                                    <td className="px-3 py-3"><Skeleton className="h-4 w-20" /></td>
+                                                    <td className="px-3 py-3"><Skeleton className="h-4 w-28" /></td>
+                                                    <td className="px-3 py-3"><Skeleton className="h-8 w-40" /></td>
                                                     <td className="px-3 py-3"><Skeleton className="h-4 w-40" /></td>
                                                     <td className="px-3 py-3"><Skeleton className="h-4 w-16 ml-auto" /></td>
                                                 </tr>
                                             ))
-                                        ) : guardiansError ? (
+                                        ) : directory.error ? (
                                             <tr>
-                                                <td colSpan={5} className="text-red-500 text-xs py-4">{guardiansError?.message}</td>
+                                                <td colSpan={4} className="text-red-500 text-sm py-4">{(directory.error as Error).message}</td>
                                             </tr>
-                                        ) : filteredGuardians.length === 0 ? (
+                                        ) : pageGuardians.length === 0 ? (
                                             <tr>
-                                                <td colSpan={5}>
+                                                <td colSpan={4}>
                                                     <NoDataComponent
                                                         message={
-                                                            search.trim()
-                                                                ? `No guardian matches "${search.trim()}". Try a different name, email, phone or student.`
-                                                                : "No guardians yet. Add them from each student's details (Students → Student Details)."
+                                                            filtered
+                                                                ? "No guardian matches these filters. Try a different search, class or contact filter."
+                                                                : canManage
+                                                                  ? "No guardians yet. Use \"Add guardian\" to add the first one."
+                                                                  : "No guardians yet."
                                                         }
                                                     />
                                                 </td>
                                             </tr>
                                         ) : (
-                                            pageGuardians.map((g: Guardian) => (
-                                                <tr key={g.id} className="border-t">
-                                                    <td className="px-3 py-2">{g.first_name} {g.last_name}</td>
-                                                    <td className="px-3 py-2">{g.email}</td>
-                                                    <td className="px-3 py-2">{g.phone}</td>
-                                                    <td className="px-3 py-2">
-                                                        <ul>
-                                                            {g.students.map((sg) => (
-                                                                <li key={sg.id} className="flex flex-wrap items-center gap-2 py-0.5">
-                                                                    {sg.student?.student_no ? (
-                                                                        <button type="button" className="text-left text-primary hover:underline" onClick={() => openStudent(sg.student?.student_no)} title="Open student details">
-                                                                            {studentName(sg.student)}
-                                                                        </button>
-                                                                    ) : (
-                                                                        studentName(sg.student)
-                                                                    )}
-                                                                    {sg.relation && <> (<span className="italic px-0">{sg.relation}</span>)</>}
-                                                                    {sg.is_primary && (
-                                                                        <span className="rounded-md bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">Primary</span>
-                                                                    )}
-                                                                    {canManage && !sg.is_primary && sg.student?.id && (
-                                                                        <Button
-                                                                            variant="outline"
-                                                                            size="sm"
-                                                                            className="h-6 px-2 text-xs"
-                                                                            onClick={() => handleSetPrimary(sg.student!.id, g.id)}
-                                                                            disabled={setPrimaryLoading.has(`${sg.student.id}-${g.id}`)}
-                                                                            title={`Make ${guardianName(g)} the primary guardian of ${studentName(sg.student)}`}
-                                                                        >
-                                                                            {setPrimaryLoading.has(`${sg.student.id}-${g.id}`) ? "Setting…" : "Set Primary"}
-                                                                        </Button>
-                                                                    )}
-                                                                </li>
-                                                            ))}
-                                                        </ul>
-                                                    </td>
-                                                    <td className="px-3 py-2 text-right whitespace-nowrap">
-                                                        {canManage && (
-                                                            <>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="h-8 w-8 text-slate-600 hover:text-slate-900"
-                                                                    onClick={() => setHistoryFor(g)}
-                                                                    title="Messages sent"
-                                                                    aria-label={`Messages sent to ${guardianName(g)}`}
-                                                                >
-                                                                    <Mail className="h-4 w-4" />
-                                                                </Button>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="h-8 w-8 text-blue-600 hover:text-blue-800"
-                                                                    onClick={() => handleEditGuardian(g)}
-                                                                    title="Edit"
-                                                                    aria-label={`Edit ${guardianName(g)}`}
-                                                                >
-                                                                    <Edit className="h-4 w-4" />
-                                                                </Button>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="h-8 w-8 text-red-600 hover:text-red-800"
-                                                                    onClick={() => setDeleting(g)}
-                                                                    title="Delete"
-                                                                    aria-label={`Delete ${guardianName(g)}`}
-                                                                >
-                                                                    <Trash2 className="h-4 w-4" />
-                                                                </Button>
-                                                            </>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))
+                                            pageGuardians.map((g) => {
+                                                const sms = SMS_STATUS[g.sms_status] ?? SMS_STATUS.invalid;
+                                                const isOpen = expanded.has(g.id);
+                                                const { shown, more } = firstFew(g.students, 2, isOpen);
+                                                return (
+                                                    <tr key={g.id} className="border-t align-top">
+                                                        <td className="px-3 py-2 font-medium text-slate-900">{guardianName(g)}</td>
+                                                        <td className="px-3 py-2 text-sm">
+                                                            {g.email ? (
+                                                                <div className="flex items-center gap-1.5 text-slate-700">
+                                                                    <Mail className="h-3.5 w-3.5 text-slate-400" /> {g.email}
+                                                                </div>
+                                                            ) : (
+                                                                <div className="flex items-center gap-1.5 text-amber-700">
+                                                                    <Mail className="h-3.5 w-3.5" /> No email
+                                                                </div>
+                                                            )}
+                                                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-slate-700">
+                                                                <Phone className="h-3.5 w-3.5 text-slate-400" />
+                                                                {g.phone || <span className="text-slate-400">No phone</span>}
+                                                                <span className={`rounded border px-1.5 py-px text-[11px] font-medium ${TONE[sms.tone]}`} title={sms.hint}>
+                                                                    {sms.label}
+                                                                </span>
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-3 py-2 text-sm">
+                                                            <ul>
+                                                                {shown.map((sg) => (
+                                                                    <li key={sg.id} className="flex flex-wrap items-center gap-x-1.5 py-0.5">
+                                                                        {sg.student?.student_no ? (
+                                                                            <button type="button" className="text-left text-primary hover:underline" onClick={() => openStudent(sg.student?.student_no)}>
+                                                                                {studentName(sg.student)}
+                                                                            </button>
+                                                                        ) : (
+                                                                            studentName(sg.student)
+                                                                        )}
+                                                                        {sg.student?.class_name && <span className="text-xs text-slate-500">· {sg.student.class_name}</span>}
+                                                                        {sg.relation && <span className="text-xs italic text-slate-500">({sg.relation})</span>}
+                                                                        {sg.is_primary && (
+                                                                            <span className="rounded-md bg-green-100 px-1.5 py-px text-[11px] font-medium text-green-700">Primary</span>
+                                                                        )}
+                                                                    </li>
+                                                                ))}
+                                                            </ul>
+                                                            {g.students.length > 2 && (
+                                                                <button type="button" className="text-xs text-primary hover:underline" onClick={() => toggleExpanded(g.id)}>
+                                                                    {isOpen ? "Show less" : `+${more} more`}
+                                                                </button>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                                                            {canManage && (
+                                                                <>
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="h-8 w-8 text-slate-600 hover:text-slate-900"
+                                                                        onClick={() => setHistoryFor(g)}
+                                                                        title="Messages sent"
+                                                                        aria-label={`Messages sent to ${guardianName(g)}`}
+                                                                    >
+                                                                        <Mail className="h-4 w-4" />
+                                                                    </Button>
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="h-8 w-8 text-blue-600 hover:text-blue-800"
+                                                                        onClick={() => handleEditGuardian(g)}
+                                                                        title="Edit, or make primary"
+                                                                        aria-label={`Edit ${guardianName(g)}`}
+                                                                    >
+                                                                        <Edit className="h-4 w-4" />
+                                                                    </Button>
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="h-8 w-8 text-red-600 hover:text-red-800"
+                                                                        onClick={() => setDeleting(g)}
+                                                                        title="Delete"
+                                                                        aria-label={`Delete ${guardianName(g)}`}
+                                                                    >
+                                                                        <Trash2 className="h-4 w-4" />
+                                                                    </Button>
+                                                                </>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })
                                         )}
                                     </tbody>
                                 </table>
                             </div>
                             {total > 0 && (
-                                <div className="mt-4 flex items-center justify-between">
-                                    <div className="text-sm text-slate-500">Showing {start + 1}–{Math.min(start + perPage, total)} of {total} guardians</div>
+                                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                                    <div className="text-sm text-slate-500">Showing {start + 1}–{Math.min(start + perPage, total)} of {total}</div>
                                     <div className="flex items-center gap-2">
-                                        <Button variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Prev</Button>
-                                        <div className="px-2">{currentPage} / {totalPages}</div>
-                                        <Button variant="outline" disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>Next</Button>
+                                        <ShadSelect value={String(perPage)} onValueChange={(v: string) => setPerPage(Number(v))}>
+                                            <SelectTrigger className="w-28" aria-label="Guardians per page">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {[25, 50, 100].map((n) => <SelectItem key={n} value={String(n)}>{n} / page</SelectItem>)}
+                                            </SelectContent>
+                                        </ShadSelect>
+                                        <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Prev</Button>
+                                        <div className="px-2 text-sm">{page} / {totalPages}</div>
+                                        <Button variant="outline" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</Button>
                                     </div>
                                 </div>
                             )}
                         </CardContent>
                     </Card>
                 </TabsContent>
-
                 <TabsContent value="messages">
                     <Card className="border-slate-200">
                         <CardHeader className="space-y-3">
@@ -484,11 +594,13 @@ export default function Guardians() {
                                                     onChange={(opt: { value: string } | null) => field.onChange(opt?.value || "")}
                                                     placeholder="Select student..."
                                                     isDisabled={studentsLoading}
+                                                    isLoading={studentsLoading}
                                                 />
                                             )}
                                         />
                                         {messageErrors.studentId && <div className="text-red-500 text-xs">{messageErrors.studentId.message}</div>}
-                                        {recipient && !recipientProblem && (
+                                        {recipientLoading && <p className="mt-2 text-sm text-slate-500">Checking who it goes to…</p>}
+                                        {recipient && !recipientProblem && !recipientLoading && (
                                             <p className="mt-2 text-sm text-slate-600">
                                                 Goes to <span className="font-medium text-slate-900">{guardianName(recipient)}</span> ({recipient.email}), the primary guardian.
                                             </p>
@@ -547,7 +659,7 @@ export default function Guardians() {
                                     {messageError && <div className="text-red-500 text-xs">{messageError}</div>}
                                     <SubmitButton
                                         loading={messageIsSubmitting}
-                                        disabled={messageIsSubmitting || !!recipientProblem}
+                                        disabled={messageIsSubmitting || !!recipientProblem || recipientLoading}
                                         text="Send Message"
                                         className="w-full"
                                     />
@@ -559,34 +671,90 @@ export default function Guardians() {
                 </TabsContent>
             </Tabs>
 
-            {/* Edit */}
+            {/* Add */}
+            <AddGuardianDialog
+                open={!!adding}
+                onClose={() => setAdding(null)}
+                studentOptions={studentOptions}
+                studentsLoading={studentsLoading}
+                presetStudentId={adding?.studentId}
+            />
+
+            {/* Edit: details, SMS opt-out, and which students they're primary for */}
             <Dialog open={!!editingGuardian} onOpenChange={(open) => !open && setEditingGuardian(null)}>
-                <DialogContent className="top-10 md:top-10 !translate-y-0">
-                    <DialogTitle>Edit Guardian</DialogTitle>
-                    <form onSubmit={handleEditSubmit} className="space-y-4 mt-4">
-                        {([
-                            ["editFirstName", "firstName", "First Name", "text"],
-                            ["editLastName", "lastName", "Last Name", "text"],
-                            ["editEmail", "email", "Email", "email"],
-                            ["editPhone", "phone", "Phone", "text"],
-                        ] as const).map(([id, name, label, type]) => (
-                            <div key={id}>
-                                <Label htmlFor={id}>{label} *</Label>
-                                <Input
-                                    id={id}
-                                    name={name}
-                                    type={type}
-                                    value={editForm?.[name] || ""}
-                                    onChange={(e) => editForm && setEditForm({ ...editForm, [name]: e.target.value })}
-                                    required
-                                />
-                            </div>
-                        ))}
-                        <div>
-                            <div className="text-sm text-gray-600">Only guardian details can be edited here. Links to students are changed from each student's details.</div>
-                            {editError && <div className="text-red-500 text-xs">{editError}</div>}
+                <DialogContent className="top-10 md:top-10 !translate-y-0 max-w-lg">
+                    <DialogTitle>Edit guardian</DialogTitle>
+                    <form onSubmit={handleEditSubmit} className="space-y-4 mt-2">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {([
+                                ["editFirstName", "firstName", "First name *", "text", true],
+                                ["editLastName", "lastName", "Last name *", "text", true],
+                                ["editEmail", "email", "Email", "email", false],
+                                ["editPhone", "phone", "Phone", "text", false],
+                            ] as const).map(([id, name, label, type, required]) => (
+                                <div key={id}>
+                                    <Label htmlFor={id}>{label}</Label>
+                                    <Input
+                                        id={id}
+                                        name={name}
+                                        type={type}
+                                        value={editForm?.[name] || ""}
+                                        onChange={(e) => editForm && setEditForm({ ...editForm, [name]: e.target.value })}
+                                        required={required}
+                                    />
+                                </div>
+                            ))}
                         </div>
-                        <SubmitButton loading={updateGuardianMutation.isPending} disabled={updateGuardianMutation.isPending} text="Save Changes" className="w-full" />
+                        <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+                            <div>
+                                <Label htmlFor="editSmsOptOut" className="text-sm font-medium">Asked not to get SMS</Label>
+                                <p className="text-xs text-slate-500">SMS sends skip them (and aren't charged). Email still reaches them.</p>
+                            </div>
+                            <Switch
+                                id="editSmsOptOut"
+                                checked={!!editForm?.smsOptOut}
+                                onCheckedChange={(v) => editForm && setEditForm({ ...editForm, smsOptOut: v })}
+                            />
+                        </div>
+                        {!!editingGuardian?.students.length && (
+                            <div>
+                                <div className="text-sm font-medium text-slate-900">Students</div>
+                                <p className="mb-2 text-xs text-slate-500">Messages to a student go to their primary guardian.</p>
+                                <ul className="divide-y rounded-md border">
+                                    {editingGuardian.students.map((sg) => {
+                                        const key = `${sg.student?.id}-${editingGuardian.id}`;
+                                        return (
+                                            <li key={sg.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                                                <span>
+                                                    {studentName(sg.student)}
+                                                    {sg.student?.class_name && <span className="text-xs text-slate-500"> · {sg.student.class_name}</span>}
+                                                    {sg.relation && <span className="text-xs italic text-slate-500"> ({sg.relation})</span>}
+                                                </span>
+                                                {sg.is_primary ? (
+                                                    <span className="rounded-md bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">Primary</span>
+                                                ) : (
+                                                    sg.student?.id && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="h-7 px-2 text-xs"
+                                                            disabled={setPrimaryLoading === key}
+                                                            onClick={() => handleSetPrimary(sg.student!.id, editingGuardian.id)}
+                                                        >
+                                                            {setPrimaryLoading === key ? "Setting…" : "Make primary"}
+                                                        </Button>
+                                                    )
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                                <p className="mt-2 text-xs text-slate-500">To link or unlink students, open the student under Students → Student Details.</p>
+                            </div>
+                        )}
+                        {editError && <div className="text-red-500 text-xs">{editError}</div>}
+                        <SubmitButton loading={updateGuardianMutation.isPending} disabled={updateGuardianMutation.isPending} text="Save changes" className="w-full" />
                     </form>
                 </DialogContent>
             </Dialog>

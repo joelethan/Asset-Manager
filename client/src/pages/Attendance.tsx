@@ -10,8 +10,8 @@ import NoDataComponent from "@/components/common/NoDataComponent";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useTenant } from "@/context/TenantContext";
-import { useStructure } from "@/context/StructureContext";
+import { useAttendanceEnabled, useTenant } from "@/context/TenantContext";
+import { useStructure, useStructureLoading } from "@/context/StructureContext";
 import { useToast } from "@/hooks/use-toast";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { useDefaultYearTerm, useSchoolYears } from "@/hooks/use-school-years";
@@ -34,7 +34,21 @@ const localToday = () => {
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+/** Attendance, or a notice when the school has it switched off (nothing is fetched then). */
 export default function Attendance() {
+  if (!useAttendanceEnabled()) {
+    return (
+      <AppLayout title="Attendance" breadcrumbs={[{ label: "Attendance" }]}>
+        <div className="rounded-md border border-slate-200 bg-white p-6 text-sm text-slate-600">
+          Attendance is switched off for this school. A School Admin can turn it on in School profile.
+        </div>
+      </AppLayout>
+    );
+  }
+  return <AttendanceInner />;
+}
+
+function AttendanceInner() {
   const [tab, setTab] = useUrlTab(["register", "reports"], "register");
   return (
     <AppLayout title="Attendance" description="Take each class's daily register and see who is missing school." breadcrumbs={[{ label: "Attendance" }]}>
@@ -136,6 +150,7 @@ function TakeRegister() {
 
   // Streams take their own register, so the picker lists streams in place of their class
   const groups = useMemo(() => groupForPicking(((structure?.definitionsOptions ?? []) as any[]).filter((c) => !c.is_archived)), [structure]);
+  const structureLoading = useStructureLoading(schoolId);
   const [classId, setClassId] = useState("");
   const [date, setDate] = useState(localToday());
   const today = localToday();
@@ -189,7 +204,7 @@ function TakeRegister() {
         <div className="space-y-2">
           <Label>Class</Label>
           <Select value={classId} onValueChange={setClassId}>
-            <SelectTrigger className="w-64">
+            <SelectTrigger loading={structureLoading} className="w-64">
               <SelectValue placeholder="Choose a class" />
             </SelectTrigger>
             <SelectContent>
@@ -363,7 +378,7 @@ function Reports() {
         <div className="space-y-2">
           <Label>Year</Label>
           <Select value={yearId} onValueChange={(v) => { setYearId(v); setTermId(""); }}>
-            <SelectTrigger className="w-44"><SelectValue placeholder="Year" /></SelectTrigger>
+            <SelectTrigger loading={schoolYears.isLoading} className="w-44"><SelectValue placeholder="Year" /></SelectTrigger>
             <SelectContent>
               {schoolYears.years.map((y: any) => <SelectItem key={y.id} value={y.id}>{y.name}</SelectItem>)}
             </SelectContent>
@@ -372,7 +387,7 @@ function Reports() {
         <div className="space-y-2">
           <Label>Term</Label>
           <Select value={termId} onValueChange={setTermId}>
-            <SelectTrigger className="w-44"><SelectValue placeholder="Term" /></SelectTrigger>
+            <SelectTrigger loading={schoolYears.isLoading} className="w-44"><SelectValue placeholder="Term" /></SelectTrigger>
             <SelectContent>
               {terms.map((t: any) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
               <SelectItem value="all">Whole year</SelectItem>
@@ -382,7 +397,7 @@ function Reports() {
         <div className="space-y-2">
           <Label>Class</Label>
           <Select value={classId} onValueChange={setClassId}>
-            <SelectTrigger className="w-56"><SelectValue placeholder="Choose a class" /></SelectTrigger>
+            <SelectTrigger loading={schoolYears.isLoading} className="w-56"><SelectValue placeholder="Choose a class" /></SelectTrigger>
             <SelectContent>
               {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
             </SelectContent>

@@ -6,7 +6,7 @@ import { errorMessage } from "@/lib/chat-stream";
 import { Check, Copy, GraduationCap } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useStructure } from "@/context/StructureContext";
-import { useBillingEnabled, useTenant } from "@/context/TenantContext";
+import { useAttendanceEnabled, useBillingEnabled, useTenant } from "@/context/TenantContext";
 import { studentsApi, type PlacementHistoryEntry } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import React from "react";
@@ -25,6 +25,33 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useSchoolYears } from "@/hooks/use-school-years";
 import { useStudentAttendance } from "@/hooks/use-attendance";
 
+type StudentLoad = { ok: true; details: any } | { ok: false; error: string };
+const studentLoads = new Map<string, Promise<StudentLoad>>();
+
+/**
+ * One request per student at a time: the effect that loads a student opened from the directory can
+ * run twice before its "loading" state lands (React StrictMode, quick re-renders), so callers asking
+ * for the same student while a request is in flight share it instead of sending another.
+ */
+function loadStudentOnce(schoolId: string, identity: string): Promise<StudentLoad> {
+    const key = `${schoolId}:${identity}`;
+    const pending = studentLoads.get(key);
+    if (pending) return pending;
+    const load = (async (): Promise<StudentLoad> => {
+        try {
+            const response = await studentsApi.studentDetails(schoolId, identity);
+            if (!response.ok) return { ok: false, error: await errorMessage(response, "Couldn't load this student.") };
+            return { ok: true, details: await response.json() };
+        } catch {
+            return { ok: false, error: "Couldn't load this student. Check your connection and try again." };
+        } finally {
+            studentLoads.delete(key);
+        }
+    })();
+    studentLoads.set(key, load);
+    return load;
+}
+
 /**
  * One student's details (the Student Details tab). A student is looked up by Student No or Reg No,
  * either here or from the directory's view/edit buttons, which set `studentDetails.identity`
@@ -37,7 +64,8 @@ const ViewStudent: React.FC = () => {
     // Only admins add guardians; only admins and bursars see fees
     const canManage = canManageSchoolSetup(currentRole);
     const canSeeFees = canAccessRoute(currentRole, "/billing");
-    const canSeeAttendance = canAccessRoute(currentRole, "/attendance");
+    const attendanceOn = useAttendanceEnabled();
+    const canSeeAttendance = attendanceOn && canAccessRoute(currentRole, "/attendance");
     const { selectedTenant } = useTenant();
     const SHOW_BILLING = useBillingEnabled();
     const schoolId = selectedTenant?.id as string;
@@ -68,16 +96,11 @@ const ViewStudent: React.FC = () => {
     const fetchStudentDetails = async (identity: string) => {
         setLoadError(null);
         setStudentDetails({ identity, details: studentDetails.identity === identity ? studentDetails.details : null, loading: true });
-        try {
-            const response = await studentsApi.studentDetails(schoolId, identity);
-            if (!response.ok) {
-                setLoadError(await errorMessage(response, "Couldn't load this student."));
-                setStudentDetails({ identity, details: {}, loading: false });
-                return;
-            }
-            setStudentDetails({ identity, details: await response.json(), loading: false });
-        } catch {
-            setLoadError("Couldn't load this student. Check your connection and try again.");
+        const result = await loadStudentOnce(schoolId, identity);
+        if (result.ok) {
+            setStudentDetails({ identity, details: result.details, loading: false });
+        } else {
+            setLoadError(result.error);
             setStudentDetails({ identity, details: {}, loading: false });
         }
     };

@@ -32,6 +32,7 @@ interface SchoolDetails {
   /** Classes are split into streams (S1 East, S1 West) */
   uses_streams?: boolean;
   chats_enabled?: boolean;
+  attendance_enabled?: boolean;
   created_at: string;
 }
 
@@ -93,6 +94,7 @@ export default function SchoolProfile() {
   const [detailsMsg, setDetailsMsg] = useState<Msg>(null);
   const [streamsMsg, setStreamsMsg] = useState<Msg>(null);
   const [chatsMsg, setChatsMsg] = useState<Msg>(null);
+  const [attendanceMsg, setAttendanceMsg] = useState<Msg>(null);
   // Which sample report card is open (1: O-Level, 2: A-Level)
   const [preview, setPreview] = useState<1 | 2 | null>(null);
   const [logoMsg, setLogoMsg] = useState<Msg>(null);
@@ -127,6 +129,25 @@ export default function SchoolProfile() {
       setChatsMsg({ type: "error", text: offline });
     } finally {
       setSavingChats(false);
+    }
+  };
+  const [savingAttendance, setSavingAttendance] = useState(false);
+  const saveAttendance = async (on: boolean) => {
+    setSavingAttendance(true);
+    setAttendanceMsg(null);
+    try {
+      const res = await schoolsApi.update(schoolId!, { attendanceEnabled: on });
+      if (!res.ok) {
+        setAttendanceMsg({ type: "error", text: await errorMessage(res, `Couldn't turn attendance ${on ? "on" : "off"}. Please try again.`) });
+        return;
+      }
+      queryClient.setQueryData<SchoolDetails>(["school", schoolId], (old) => (old ? { ...old, attendance_enabled: on } : old));
+      await refreshProfile(); // the menu, dashboard and student page follow the new setting
+      setAttendanceMsg({ type: "success", text: on ? "Attendance turned on. Teachers will see Attendance in the menu." : "Attendance turned off." });
+    } catch {
+      setAttendanceMsg({ type: "error", text: offline });
+    } finally {
+      setSavingAttendance(false);
     }
   };
   const [savingStreams, setSavingStreams] = useState(false);
@@ -276,62 +297,93 @@ export default function SchoolProfile() {
           <CardNotice msg={detailsMsg} onDismiss={() => setDetailsMsg(null)} />
         </CardContent>
       </Card>
-      <Card className="border-slate-200">
-        <CardHeader>
-          <CardTitle>Classes</CardTitle>
-          <CardDescription>How your school organises its classes.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading || !school ? (
-            <Skeleton className="h-12 w-full" />
-          ) : (
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <Label htmlFor="uses-streams" className="text-sm font-medium text-slate-900">This school uses streams</Label>
-                <p className="mt-1 text-sm text-slate-500">
-                  Split a class into streams, such as S1 East and S1 West. Each stream has its own students, results and
-                  class position. You add streams on the Classes page.
-                </p>
+      {/* Settings: side by side so the page needs less scrolling */}
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <Card className="flex h-full flex-col border-slate-200">
+          <CardHeader>
+            <CardTitle>Classes</CardTitle>
+            <CardDescription>How your school organises its classes.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading || !school ? (
+              <Skeleton className="h-12 w-full" />
+            ) : (
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <Label htmlFor="uses-streams" className="text-sm font-medium text-slate-900">This school uses streams</Label>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Split a class into streams, such as S1 East and S1 West. Each stream has its own students, results and
+                    class position. You add streams on the Classes page.
+                  </p>
+                </div>
+                <Switch
+                  id="uses-streams"
+                  checked={!!school.uses_streams}
+                  disabled={savingStreams}
+                  onCheckedChange={saveStreams}
+                />
               </div>
-              <Switch
-                id="uses-streams"
-                checked={!!school.uses_streams}
-                disabled={savingStreams}
-                onCheckedChange={saveStreams}
-              />
-            </div>
-          )}
-          <CardNotice msg={streamsMsg} onDismiss={() => setStreamsMsg(null)} />
-        </CardContent>
-      </Card>
-      <Card className="border-slate-200">
-        <CardHeader>
-          <CardTitle>Staff chat</CardTitle>
-          <CardDescription>Messaging between staff at your school.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading || !school ? (
-            <Skeleton className="h-12 w-full" />
-          ) : (
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <Label htmlFor="chats-enabled" className="text-sm font-medium text-slate-900">Staff can use My Chats</Label>
-                <p className="mt-1 text-sm text-slate-500">
-                  Direct messages and groups between staff. When off, My Chats leaves the menu for everyone at this
-                  school. Existing messages are kept and come back if you turn it on again.
-                </p>
+            )}
+            <CardNotice msg={streamsMsg} onDismiss={() => setStreamsMsg(null)} />
+          </CardContent>
+        </Card>
+        <Card className="flex h-full flex-col border-slate-200">
+          <CardHeader>
+            <CardTitle>Staff chat</CardTitle>
+            <CardDescription>Messaging between staff at your school.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading || !school ? (
+              <Skeleton className="h-12 w-full" />
+            ) : (
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <Label htmlFor="chats-enabled" className="text-sm font-medium text-slate-900">Staff can use My Chats</Label>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Direct messages and groups between staff. When off, My Chats leaves the menu for everyone at this
+                    school. Existing messages are kept and come back if you turn it on again.
+                  </p>
+                </div>
+                <Switch
+                  id="chats-enabled"
+                  checked={school.chats_enabled === true}
+                  disabled={savingChats}
+                  onCheckedChange={saveChats}
+                />
               </div>
-              <Switch
-                id="chats-enabled"
-                checked={school.chats_enabled !== false}
-                disabled={savingChats}
-                onCheckedChange={saveChats}
-              />
-            </div>
-          )}
-          <CardNotice msg={chatsMsg} onDismiss={() => setChatsMsg(null)} />
-        </CardContent>
-      </Card>
+            )}
+            <CardNotice msg={chatsMsg} onDismiss={() => setChatsMsg(null)} />
+          </CardContent>
+        </Card>
+        <Card className="flex h-full flex-col border-slate-200">
+          <CardHeader>
+            <CardTitle>Attendance</CardTitle>
+            <CardDescription>Daily class registers taken by teachers.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading || !school ? (
+              <Skeleton className="h-12 w-full" />
+            ) : (
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <Label htmlFor="attendance-enabled" className="text-sm font-medium text-slate-900">Take daily registers in Atom</Label>
+                  <p className="mt-1 text-sm text-slate-500">
+                    When off, Attendance leaves the menu for everyone at this school, and the dashboard and student pages
+                    stop showing attendance. Registers already taken are kept and come back if you turn it on again.
+                  </p>
+                </div>
+                <Switch
+                  id="attendance-enabled"
+                  checked={school.attendance_enabled === true}
+                  disabled={savingAttendance}
+                  onCheckedChange={saveAttendance}
+                />
+              </div>
+            )}
+            <CardNotice msg={attendanceMsg} onDismiss={() => setAttendanceMsg(null)} />
+          </CardContent>
+        </Card>
+      </div>
       </div>
       <div className="space-y-6">
       <Card className="border-slate-200">
