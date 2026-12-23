@@ -6,7 +6,7 @@ import { errorMessage } from "@/lib/chat-stream";
 import { Check, Copy, GraduationCap } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useStructure } from "@/context/StructureContext";
-import { useBillingEnabled, useTenant } from "@/context/TenantContext";
+import { useAttendanceEnabled, useBillingEnabled, useTenant } from "@/context/TenantContext";
 import { studentsApi, type PlacementHistoryEntry } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import React from "react";
@@ -21,6 +21,36 @@ import { ArrowUpRight, LogOut, Pencil, Repeat } from "lucide-react";
 import { LeaveDialog } from "./LeaveDialog";
 import { useProfile } from "@/context/ProfileContext";
 import { canAccessRoute, canManageSchoolSetup } from "@/lib/roles";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useSchoolYears } from "@/hooks/use-school-years";
+import { useStudentAttendance } from "@/hooks/use-attendance";
+
+type StudentLoad = { ok: true; details: any } | { ok: false; error: string };
+const studentLoads = new Map<string, Promise<StudentLoad>>();
+
+/**
+ * One request per student at a time: the effect that loads a student opened from the directory can
+ * run twice before its "loading" state lands (React StrictMode, quick re-renders), so callers asking
+ * for the same student while a request is in flight share it instead of sending another.
+ */
+function loadStudentOnce(schoolId: string, identity: string): Promise<StudentLoad> {
+    const key = `${schoolId}:${identity}`;
+    const pending = studentLoads.get(key);
+    if (pending) return pending;
+    const load = (async (): Promise<StudentLoad> => {
+        try {
+            const response = await studentsApi.studentDetails(schoolId, identity);
+            if (!response.ok) return { ok: false, error: await errorMessage(response, "Couldn't load this student.") };
+            return { ok: true, details: await response.json() };
+        } catch {
+            return { ok: false, error: "Couldn't load this student. Check your connection and try again." };
+        } finally {
+            studentLoads.delete(key);
+        }
+    })();
+    studentLoads.set(key, load);
+    return load;
+}
 
 /**
  * One student's details (the Student Details tab). A student is looked up by Student No or Reg No,
@@ -34,6 +64,8 @@ const ViewStudent: React.FC = () => {
     // Only admins add guardians; only admins and bursars see fees
     const canManage = canManageSchoolSetup(currentRole);
     const canSeeFees = canAccessRoute(currentRole, "/billing");
+    const attendanceOn = useAttendanceEnabled();
+    const canSeeAttendance = attendanceOn && canAccessRoute(currentRole, "/attendance");
     const { selectedTenant } = useTenant();
     const SHOW_BILLING = useBillingEnabled();
     const schoolId = selectedTenant?.id as string;
@@ -64,16 +96,11 @@ const ViewStudent: React.FC = () => {
     const fetchStudentDetails = async (identity: string) => {
         setLoadError(null);
         setStudentDetails({ identity, details: studentDetails.identity === identity ? studentDetails.details : null, loading: true });
-        try {
-            const response = await studentsApi.studentDetails(schoolId, identity);
-            if (!response.ok) {
-                setLoadError(await errorMessage(response, "Couldn't load this student."));
-                setStudentDetails({ identity, details: {}, loading: false });
-                return;
-            }
-            setStudentDetails({ identity, details: await response.json(), loading: false });
-        } catch {
-            setLoadError("Couldn't load this student. Check your connection and try again.");
+        const result = await loadStudentOnce(schoolId, identity);
+        if (result.ok) {
+            setStudentDetails({ identity, details: result.details, loading: false });
+        } else {
+            setLoadError(result.error);
             setStudentDetails({ identity, details: {}, loading: false });
         }
     };
@@ -200,6 +227,11 @@ const ViewStudent: React.FC = () => {
                                     <Panel title="Class history">
                                         <ClassHistory studentId={studentDetails.details.id} refreshKey={studentDetails.details.current_enrollment?.id ?? ""} />
                                     </Panel>
+                                    {canSeeAttendance && (
+                                        <Panel title="Attendance this term">
+                                            <StudentAttendancePanel schoolId={schoolId} studentId={studentDetails.details.id} />
+                                        </Panel>
+                                    )}
                                 </div>
                                 <Panel>
                                     <GuardiansPanel
@@ -395,6 +427,50 @@ function ClassHistory({ studentId, refreshKey }: { studentId: string; refreshKey
                     </li>
                 ))}
             </ol>
+        </div>
+    );
+}
+
+const MISSED_LABEL: Record<string, string> = { ABSENT: "Absent", LATE: "Late", EXCUSED: "Excused" };
+
+/** The current term's attendance totals and the days the student wasn't simply present. */
+function StudentAttendancePanel({ schoolId, studentId }: { schoolId: string; studentId: string }) {
+    const sy = useSchoolYears(schoolId);
+    const yearId = sy.currentYearId;
+    const termId = sy.currentTermFor(yearId)?.id;
+    const { data, isLoading, error } = useStudentAttendance(schoolId, studentId, yearId || undefined, termId);
+    if (sy.isLoading || isLoading) {
+        return (
+            <div className="space-y-2" aria-busy="true" aria-label="Loading attendance">
+                <Skeleton className="h-6 w-24" />
+                <Skeleton className="h-4 w-full" />
+            </div>
+        );
+    }
+    if (!yearId) return <p className="text-sm text-slate-500">No academic year set up yet.</p>;
+    if (error) return <p className="text-sm text-red-600">{(error as Error).message}</p>;
+    if (!data?.days) return <p className="text-sm text-slate-500">No registers taken for this student this term.</p>;
+    const missed = data.marks.filter((m) => m.status !== "PRESENT");
+    return (
+        <div className="space-y-3 text-sm">
+            <div className="flex items-baseline gap-2">
+                <span className={`text-2xl font-semibold ${data.rate !== null && data.rate < 80 ? "text-red-600" : "text-slate-900"}`}>{data.rate}%</span>
+                <span className="text-slate-500">of {data.days} day{data.days === 1 ? "" : "s"} marked</span>
+            </div>
+            <p className="text-slate-600">
+                Present {data.present} · Late {data.late} · Absent {data.absent} · Excused {data.excused}
+            </p>
+            {missed.length > 0 && (
+                <ul className="space-y-1 border-t border-slate-100 pt-2">
+                    {missed.slice(0, 5).map((m) => (
+                        <li key={m.date} className="flex justify-between gap-3">
+                            <span className="text-slate-700">{fmtDate(m.date)}{m.note ? ` · “${m.note}”` : ""}</span>
+                            <span className={m.status === "ABSENT" ? "text-red-600" : "text-slate-500"}>{MISSED_LABEL[m.status]}</span>
+                        </li>
+                    ))}
+                    {missed.length > 5 && <li className="text-xs text-slate-500">and {missed.length - 5} more</li>}
+                </ul>
+            )}
         </div>
     );
 }

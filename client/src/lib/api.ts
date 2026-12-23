@@ -141,7 +141,7 @@ export const schoolsApi = {
   create: (data: unknown) => apiClient.post("/schools", data),
   get: (id: string) => apiClient.get(`/schools/${id}`),
   /** logoUrl: an image uploaded through Atom, or "" to remove it */
-  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean; chatsEnabled?: boolean }) => apiClient.patch(`/schools/${id}`, data),
+  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean; chatsEnabled?: boolean; attendanceEnabled?: boolean }) => apiClient.patch(`/schools/${id}`, data),
   /** Support (SUPER_ADMIN) only: switch a school's billing module on or off */
   setBillingEnabled: (id: string, billingEnabled: boolean) => apiClient.patch(`/schools/${id}`, { billingEnabled }),
 };
@@ -314,6 +314,18 @@ export const gradesApi = {
 export const guardiansApi = {
   create: (data: unknown) => apiClient.post(`/guardians`, data),
   getGuardians: (schoolId: string) => apiClient.get(`/guardians?schoolId=${schoolId}`),
+  /** One page of guardians, searched/filtered/sorted on the server */
+  directory: (
+    schoolId: string,
+    p: { page?: number; pageSize?: number; search?: string; classId?: string; studentId?: string; contact?: string; sort?: "asc" | "desc" },
+  ) => {
+    const q = new URLSearchParams({ schoolId });
+    for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== "") q.set(k, String(v));
+    return apiClient.get(`/guardians/directory?${q.toString()}`);
+  },
+  /** Students no message can reach (no guardian, no primary, primary without email) */
+  coverage: (schoolId: string, classId?: string) =>
+    apiClient.get(`/guardians/coverage?schoolId=${encodeURIComponent(schoolId)}${classId ? `&classId=${encodeURIComponent(classId)}` : ""}`),
   delete: (guardianId: string) => apiClient.delete(`/guardians/${guardianId}`),
   update: (guardianId: string, data: unknown) => apiClient.patch(`/guardians/${guardianId}`, data),
   removeFromStudent: (studentId: string, guardianId: string) =>
@@ -323,6 +335,14 @@ export const guardiansApi = {
     apiClient.patch(`/guardians/${studentId}/guardians/${guardianId}/relation`, { relation }),
   setPrimary: (studentId: string, guardianId: string) =>
     apiClient.patch(`/guardians/${studentId}/guardians/${guardianId}/set-primary`),
+  /** Who a message to a whole class would reach */
+  classMessagePreview: (schoolId: string, classId: string, mode: "primary" | "all") =>
+    apiClient.get(`/schools/${schoolId}/guardians/class-messages/preview?classId=${encodeURIComponent(classId)}&mode=${mode}`),
+  /** Email the guardians of every student in a class */
+  sendClassMessage: (schoolId: string, body: { classId: string; mode: "primary" | "all"; subject: string; message: string; category?: string }) =>
+    apiClient.post(`/schools/${schoolId}/guardians/class-messages`, body),
+  /** Messages sent to one guardian, newest first (admins) */
+  messages: (guardianId: string) => apiClient.get(`/guardians/${guardianId}/messages`),
   sendMessageToStudentGuardians: (studentId: string, data: unknown) =>
     apiClient.post(`/students/${studentId}/guardians/messages`, data),
 };
@@ -365,6 +385,8 @@ export const usersApi = {
     role: string;
     phone?: string;
   }) => apiClient.post("/users", data),
+  /** Before adding someone: is the email new, an existing account to add back, or not possible here? */
+  lookup: (email: string) => apiClient.get(`/users/lookup?email=${encodeURIComponent(email)}`),
   /** School admin: remove the person from the current school only (their account is kept). */
   removeFromSchool: (userId: string) => apiClient.delete(`/users/${userId}/membership`),
   /** School admin: change the person's role at the current school only. */
@@ -827,4 +849,27 @@ export const auditApi = {
   },
   people: (scope: AuditScope, schoolId?: string) =>
     apiClient.get(`/audit/people?scope=${scope}${schoolId ? `&schoolId=${encodeURIComponent(schoolId)}` : ""}`),
+};
+
+export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
+
+const attendanceQuery = (p: Record<string, string | undefined>) => {
+  const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString();
+  return q ? `?${q}` : "";
+};
+
+/** Daily class registers (any teacher or admin of the school) */
+export const attendanceApi = {
+  register: (schoolId: string, classId: string, date: string) =>
+    apiClient.get(`/schools/${schoolId}/attendance/register${attendanceQuery({ classId, date })}`),
+  saveRegister: (
+    schoolId: string,
+    body: { classId: string; date: string; version?: string | null; records: { studentId: string; status: AttendanceStatus; note?: string | null }[] },
+  ) => apiClient.put(`/schools/${schoolId}/attendance/register`, body),
+  summary: (schoolId: string, p: { yearId: string; classId: string; termId?: string }) =>
+    apiClient.get(`/schools/${schoolId}/attendance/summary${attendanceQuery(p)}`),
+  student: (schoolId: string, studentId: string, p: { yearId: string; termId?: string }) =>
+    apiClient.get(`/schools/${schoolId}/attendance/students/${studentId}${attendanceQuery(p)}`),
+  overview: (schoolId: string, date?: string) =>
+    apiClient.get(`/schools/${schoolId}/attendance/overview${attendanceQuery({ date })}`),
 };

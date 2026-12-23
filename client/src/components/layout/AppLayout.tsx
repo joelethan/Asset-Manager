@@ -1,6 +1,6 @@
 import { useCurrentRole } from "@/context/TenantContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { billingEnabledFor, chatsEnabledFor, isBillingPath } from "@/lib/features";
+import { attendanceEnabledFor, billingEnabledFor, chatsEnabledFor, isBillingPath } from "@/lib/features";
 import { canAccessRoute, roleLabel } from "@/lib/roles";
 import {
   Breadcrumb,
@@ -67,6 +67,7 @@ import {
   ScrollText,
   History,
   MessagesSquare,
+  ClipboardCheck,
 } from "lucide-react";
 import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { TermsGate } from "@/components/legal/TermsGate";
@@ -88,18 +89,16 @@ const allNavigation = [
   { name: "Schools", href: "/schools", icon: Building2, roles: ["platform_admin"] },
   { name: "Create School", href: "/schools-create", icon: Building2 },
   { name: "Students", href: "/students", icon: GraduationCap },
-  { name: "Guardians", href: "/guardians", icon: Users },
-  // { name: "Teachers", href: "/teachers", icon: Users },
   { name: "Subjects", href: "/subjects", icon: BookOpen },
-  // { name: "Assessments", href: "/assessments", icon: CheckSquare },
+  { name: "Attendance", href: "/attendance", icon: ClipboardCheck },
   { name: "Results", href: "/results", icon: BarChart3 },
   { name: "Promotions", href: "/promotions", icon: TrendingUp },
   { name: "Fees Overview", href: "/billing", icon: PieChart },
   { name: "Invoices", href: "/billing/invoices", icon: Receipt },
   { name: "Payments", href: "/billing/payments", icon: Banknote },
   { name: "Fee Setup", href: "/billing/setup", icon: Wallet },
-  // { name: "Report Cards", href: "/report-cards", icon: FileText },
   { name: "System Users", href: "/system-users", icon: Users },
+  { name: "Guardians", href: "/guardians", icon: Users },
   { name: "Sign-ups", href: "/support/signups", icon: UserCheck },
   { name: "Deleted Accounts", href: "/deleted-accounts", icon: Trash2 },
   { name: "Subscriptions", href: "/platform/subscriptions", icon: CreditCard },
@@ -109,7 +108,6 @@ const allNavigation = [
   { name: "My activity", href: "/my-activity", icon: History },
   { name: "My Chats", href: "/chat", icon: MessagesSquare },
   // { name: "Plan & usage", href: "/plan", icon: Gauge },
-  // { name: "Audit Trails", href: "/audit-trails", icon: FileText },
   // { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -131,7 +129,13 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
   // Billing entries are dropped for schools without billing, and My Chats for schools with chats off
   const billingOn = billingEnabledFor(selectedTenant);
   const chatsOn = chatsEnabledFor(selectedTenant);
-  const navigation = allNavigation.filter((item) => (billingOn || !isBillingPath(item.href)) && (chatsOn || item.href !== "/chat"));
+  const attendanceOn = attendanceEnabledFor(selectedTenant);
+  const navigation = allNavigation.filter(
+    (item) =>
+      (billingOn || !isBillingPath(item.href)) &&
+      (chatsOn || item.href !== "/chat") &&
+      (attendanceOn || item.href !== "/attendance"),
+  );
   const currentRole = useCurrentRole();
   const hasMemberships = !!profile?.memberships?.length;
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -321,10 +325,10 @@ export function AppLayout({ children, title, description, breadcrumbs, centered,
                         </div>
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      {/* <DropdownMenuItem>
+                      <DropdownMenuItem>
                         <UserIcon className="mr-2 h-4 w-4" />
                         Profile
-                      </DropdownMenuItem> */}
+                      </DropdownMenuItem>
                       <DropdownMenuItem asChild>
                         <Link href="/reset-password">
                           <KeyRound className="mr-2 h-4 w-4" />

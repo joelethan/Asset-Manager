@@ -43,6 +43,7 @@ const ROUTE_ROLES: [string, AppRole[]][] = [
   ["/guardians", ALL_STAFF],
   ["/subjects", ACADEMIC],
   ["/assessments", ACADEMIC],
+  ["/attendance", ["SCHOOL_ADMIN", "TEACHER"]],
   ["/results", ACADEMIC],
   ["/report-cards", ACADEMIC],
   ["/billing", FINANCE],

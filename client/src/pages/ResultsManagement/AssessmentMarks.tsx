@@ -160,7 +160,7 @@ export default function AssessmentMarks() {
           <div className="space-y-2">
             <Label>Academic Year</Label>
             <Select value={sel.yearId} onValueChange={(v) => setSel((p) => ({ ...p, yearId: v, termId: "", assessmentKey: "" }))}>
-              <SelectTrigger><SelectValue placeholder="Select year" /></SelectTrigger>
+              <SelectTrigger loading={schoolYears.isLoading}><SelectValue placeholder="Select year" /></SelectTrigger>
               <SelectContent>
                 {schoolYears.years.length ? schoolYears.years.map((y: any) => (
                   <SelectItem key={y.id} value={y.id}>
@@ -174,7 +174,7 @@ export default function AssessmentMarks() {
           <div className="space-y-2">
             <Label>Term</Label>
             <Select value={sel.termId} onValueChange={(v) => setSel((p) => ({ ...p, termId: v, assessmentKey: "" }))}>
-              <SelectTrigger><SelectValue placeholder="Select term" /></SelectTrigger>
+              <SelectTrigger loading={schoolYears.isLoading}><SelectValue placeholder="Select term" /></SelectTrigger>
               <SelectContent>
                 {schoolYears.termsFor(sel.yearId).length ? schoolYears.termsFor(sel.yearId).map((t: any) => (
                   <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
@@ -185,7 +185,7 @@ export default function AssessmentMarks() {
           <div className="space-y-2">
             <Label>Class</Label>
             <Select value={sel.classKey} onValueChange={(v) => setSel((p) => ({ ...p, classKey: v, assessmentKey: "" }))}>
-              <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
+              <SelectTrigger loading={structureLoading}><SelectValue placeholder="Select class" /></SelectTrigger>
               <SelectContent>
                 {groups.length ? groups.map((g) => (
                   <SelectItem key={g.key} value={g.key}>
@@ -199,7 +199,7 @@ export default function AssessmentMarks() {
           <div className="space-y-2">
             <Label>Assessment</Label>
             <Select value={sel.assessmentKey} onValueChange={(v) => { setNotice(null); saveTask.setError(null); setSel((p) => ({ ...p, assessmentKey: v })); }} disabled={!group}>
-              <SelectTrigger><SelectValue placeholder={group ? "Select assessment" : "Select a class first"} /></SelectTrigger>
+              <SelectTrigger loading={structureLoading}><SelectValue placeholder={group ? "Select assessment" : "Select a class first"} /></SelectTrigger>
               <SelectContent>
                 {choices.length ? choices.map((c) => (
                   <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>

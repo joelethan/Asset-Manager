@@ -74,7 +74,7 @@ export function FilterSelect({
         {loading && <Loader2 className="h-3 w-3 animate-spin" aria-label="Loading" />}
       </Label>
       <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger><SelectValue placeholder={label} /></SelectTrigger>
+        <SelectTrigger loading={loading}><SelectValue placeholder={label} /></SelectTrigger>
         <SelectContent>
           {items.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
         </SelectContent>
