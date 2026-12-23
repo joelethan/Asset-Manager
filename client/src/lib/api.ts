@@ -730,6 +730,15 @@ export interface ActivityUser {
   flags: ({ kind: "FAILED_SIGN_INS"; count: number } | { kind: "NEW_COUNTRY"; country: string })[];
 }
 export type FailedReason = "BAD_PASSWORD" | "UNKNOWN_EMAIL" | "INACTIVE";
+export type RegistrationFailureReason = "REGISTER_EMAIL_TAKEN" | "REGISTER_INVALID" | "REGISTER_ERROR";
+export interface FailedRegistration {
+  at: string;
+  email: string;
+  reason: RegistrationFailureReason;
+  device: string;
+  location: string | null;
+  ipAddress: string | null;
+}
 export interface FailedSignIn {
   at: string;
   email?: string;
@@ -764,6 +773,7 @@ export const activityApi = {
   users: () => apiClient.get("/platform/activity/users"),
   sessions: (userId: string) => apiClient.get(`/platform/activity/users/${userId}/sessions`),
   failures: () => apiClient.get("/platform/activity/failures"),
+  failedRegistrations: () => apiClient.get("/platform/activity/failed-registrations"),
   /** Sign one session out (it stops working at once) */
   revoke: (sessionId: string) => apiClient.post(`/platform/activity/sessions/${sessionId}/revoke`),
   /** Sign a person out everywhere */
