@@ -9,7 +9,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useStructure } from "@/context/StructureContext";
+import { useStructure, useStructureLoading } from "@/context/StructureContext";
 import { useToast } from "@/hooks/use-toast";
 import { guardiansApi } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
@@ -44,6 +44,7 @@ export function ClassMessageForm({ schoolId, categories }: { schoolId: string; c
 
   // A class with streams can be messaged as a whole, or one stream at a time
   const groups = useMemo(() => groupForPicking(((structure?.definitionsOptions ?? []) as any[]).filter((c) => !c.is_archived)), [structure]);
+  const structureLoading = useStructureLoading(schoolId);
 
   const [classId, setClassId] = useState("");
   const [mode, setMode] = useState<Mode>("primary");
@@ -96,7 +97,7 @@ export function ClassMessageForm({ schoolId, categories }: { schoolId: string; c
         <div className="space-y-2">
           <Label>Class *</Label>
           <Select value={classId} onValueChange={(v) => { setClassId(v); setResult(null); }}>
-            <SelectTrigger>
+            <SelectTrigger loading={structureLoading}>
               <SelectValue placeholder="Choose a class" />
             </SelectTrigger>
             <SelectContent>

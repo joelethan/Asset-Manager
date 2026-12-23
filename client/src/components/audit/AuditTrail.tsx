@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Eye, FileDown, Pencil, Plus, Search, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,7 @@ export function AuditTrail({ scope, showPeopleFilter, showSchoolFilter }: { scop
 
   const filters = { scope, schoolId: schoolId || undefined, actorId: actorId || undefined, action: action || undefined, from: from || undefined, to: to || undefined, q: q || undefined };
 
-  const { data: schools } = useQuery({
+  const { data: schools, isLoading: schoolsLoading } = useQuery({
     queryKey: ["audit-schools"],
     enabled: !!showSchoolFilter,
     queryFn: async (): Promise<{ id: string; name: string }[]> => {
@@ -50,7 +51,7 @@ export function AuditTrail({ scope, showPeopleFilter, showSchoolFilter }: { scop
       return (Array.isArray(body) ? body : (body?.data ?? [])).map((s: any) => ({ id: s.id, name: s.name }));
     },
   });
-  const { data: people } = useQuery({
+  const { data: people, isLoading: peopleLoading } = useQuery({
     queryKey: ["audit-people", scope, schoolId],
     enabled: !!showPeopleFilter,
     queryFn: async (): Promise<{ id: string; name: string }[]> => {
@@ -87,9 +88,10 @@ export function AuditTrail({ scope, showPeopleFilter, showSchoolFilter }: { scop
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
             <Input value={search} onChange={(e) => setSearch(e.target.value)} onBlur={() => setQ(search)} placeholder="Search, e.g. a student's name" className="pl-9" />
           </form>
+          <RefreshButton onRefresh={() => list.refetch()} refreshing={list.isRefetching && !list.isFetchingNextPage} />
           {showSchoolFilter && (
             <Select value={schoolId || "ALL"} onValueChange={(v) => { setSchoolId(v === "ALL" ? "" : v); setActorId(""); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger loading={schoolsLoading}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All schools</SelectItem>
                 {(schools ?? []).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
@@ -98,7 +100,7 @@ export function AuditTrail({ scope, showPeopleFilter, showSchoolFilter }: { scop
           )}
           {showPeopleFilter && (
             <Select value={actorId || "ALL"} onValueChange={(v) => setActorId(v === "ALL" ? "" : v)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger loading={peopleLoading}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Everyone</SelectItem>
                 {(people ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}

@@ -10,6 +10,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usersApi } from "@/lib/api";
+import { errorMessage } from "@/lib/chat-stream";
 import { roleLabel, SCHOOL_ADMIN_OPTION, STAFF_ROLE_OPTIONS } from "@/lib/roles";
 import { FormEvent, useEffect, useState } from "react";
 
@@ -29,27 +30,27 @@ export function EditRoleDialog({
 }) {
   const [role, setRole] = useState(person?.role ?? "TEACHER");
   const [saving, setSaving] = useState(false);
+  // Shown inside the dialog: the page's notice is hidden behind it
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (person) setRole(person.role);
+    setError(null);
   }, [person]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!person) return;
     setSaving(true);
+    setError(null);
     try {
       const res = await usersApi.changeRole(person.id, role);
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const msg = Array.isArray(payload?.message) ? payload.message.join(", ") : payload?.message;
-        throw new Error(msg || "Unable to change the role.");
-      }
+      if (!res.ok) throw new Error(await errorMessage(res, "Unable to change the role."));
       onStatus({ type: "success", text: `${person.name} is now ${roleLabel(role)} at this school.` });
       onChanged();
       onClose();
     } catch (err) {
-      onStatus({ type: "error", text: err instanceof Error ? err.message : "Unable to change the role." });
+      setError(err instanceof Error ? err.message : "Unable to change the role.");
     } finally {
       setSaving(false);
     }
@@ -83,6 +84,11 @@ export function EditRoleDialog({
             </Select>
             <p className="text-xs text-slate-500">{ROLE_OPTIONS.find((r) => r.value === role)?.description}</p>
           </div>
+          {error && (
+            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </p>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
               Cancel

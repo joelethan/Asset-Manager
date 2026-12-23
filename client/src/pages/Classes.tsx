@@ -109,7 +109,7 @@ export default function Classes() {
   const [error, setError] = useState<string | null>(null);
 
   // Student and enrollment hooks
-  const { data: studentsData } = useStudents(schoolId);
+  const { data: studentsData, isLoading: studentsLoading } = useStudents(schoolId);
   const enrollStudent = useEnrollStudent();
 
   // Enrol into the school's current year (same rule as every other page)
@@ -679,7 +679,7 @@ export default function Classes() {
                     <div className="space-y-2">
                       <Label htmlFor="student">Select Student</Label>
                       <Select value={selectedStudentForEnrollment} onValueChange={setSelectedStudentForEnrollment}>
-                        <SelectTrigger>
+                        <SelectTrigger loading={studentsLoading}>
                           <SelectValue placeholder="Choose a student" />
                         </SelectTrigger>
                         <SelectContent>

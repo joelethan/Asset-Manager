@@ -141,7 +141,7 @@ export const schoolsApi = {
   create: (data: unknown) => apiClient.post("/schools", data),
   get: (id: string) => apiClient.get(`/schools/${id}`),
   /** logoUrl: an image uploaded through Atom, or "" to remove it */
-  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean; chatsEnabled?: boolean }) => apiClient.patch(`/schools/${id}`, data),
+  update: (id: string, data: { logoUrl?: string; name?: string; motto?: string; address?: string; phone?: string; email?: string; usesStreams?: boolean; chatsEnabled?: boolean; attendanceEnabled?: boolean }) => apiClient.patch(`/schools/${id}`, data),
   /** Support (SUPER_ADMIN) only: switch a school's billing module on or off */
   setBillingEnabled: (id: string, billingEnabled: boolean) => apiClient.patch(`/schools/${id}`, { billingEnabled }),
 };
@@ -314,6 +314,18 @@ export const gradesApi = {
 export const guardiansApi = {
   create: (data: unknown) => apiClient.post(`/guardians`, data),
   getGuardians: (schoolId: string) => apiClient.get(`/guardians?schoolId=${schoolId}`),
+  /** One page of guardians, searched/filtered/sorted on the server */
+  directory: (
+    schoolId: string,
+    p: { page?: number; pageSize?: number; search?: string; classId?: string; studentId?: string; contact?: string; sort?: "asc" | "desc" },
+  ) => {
+    const q = new URLSearchParams({ schoolId });
+    for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== "") q.set(k, String(v));
+    return apiClient.get(`/guardians/directory?${q.toString()}`);
+  },
+  /** Students no message can reach (no guardian, no primary, primary without email) */
+  coverage: (schoolId: string, classId?: string) =>
+    apiClient.get(`/guardians/coverage?schoolId=${encodeURIComponent(schoolId)}${classId ? `&classId=${encodeURIComponent(classId)}` : ""}`),
   delete: (guardianId: string) => apiClient.delete(`/guardians/${guardianId}`),
   update: (guardianId: string, data: unknown) => apiClient.patch(`/guardians/${guardianId}`, data),
   removeFromStudent: (studentId: string, guardianId: string) =>
@@ -373,6 +385,8 @@ export const usersApi = {
     role: string;
     phone?: string;
   }) => apiClient.post("/users", data),
+  /** Before adding someone: is the email new, an existing account to add back, or not possible here? */
+  lookup: (email: string) => apiClient.get(`/users/lookup?email=${encodeURIComponent(email)}`),
   /** School admin: remove the person from the current school only (their account is kept). */
   removeFromSchool: (userId: string) => apiClient.delete(`/users/${userId}/membership`),
   /** School admin: change the person's role at the current school only. */
@@ -716,6 +730,15 @@ export interface ActivityUser {
   flags: ({ kind: "FAILED_SIGN_INS"; count: number } | { kind: "NEW_COUNTRY"; country: string })[];
 }
 export type FailedReason = "BAD_PASSWORD" | "UNKNOWN_EMAIL" | "INACTIVE";
+export type RegistrationFailureReason = "REGISTER_EMAIL_TAKEN" | "REGISTER_INVALID" | "REGISTER_ERROR";
+export interface FailedRegistration {
+  at: string;
+  email: string;
+  reason: RegistrationFailureReason;
+  device: string;
+  location: string | null;
+  ipAddress: string | null;
+}
 export interface FailedSignIn {
   at: string;
   email?: string;
@@ -750,6 +773,7 @@ export const activityApi = {
   users: () => apiClient.get("/platform/activity/users"),
   sessions: (userId: string) => apiClient.get(`/platform/activity/users/${userId}/sessions`),
   failures: () => apiClient.get("/platform/activity/failures"),
+  failedRegistrations: () => apiClient.get("/platform/activity/failed-registrations"),
   /** Sign one session out (it stops working at once) */
   revoke: (sessionId: string) => apiClient.post(`/platform/activity/sessions/${sessionId}/revoke`),
   /** Sign a person out everywhere */
@@ -840,7 +864,7 @@ export const attendanceApi = {
     apiClient.get(`/schools/${schoolId}/attendance/register${attendanceQuery({ classId, date })}`),
   saveRegister: (
     schoolId: string,
-    body: { classId: string; date: string; records: { studentId: string; status: AttendanceStatus; note?: string | null }[] },
+    body: { classId: string; date: string; version?: string | null; records: { studentId: string; status: AttendanceStatus; note?: string | null }[] },
   ) => apiClient.put(`/schools/${schoolId}/attendance/register`, body),
   summary: (schoolId: string, p: { yearId: string; classId: string; termId?: string }) =>
     apiClient.get(`/schools/${schoolId}/attendance/summary${attendanceQuery(p)}`),

@@ -1,7 +1,7 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useBillingEnabled, useCurrentRole, useTenant } from "@/context/TenantContext";
+import { useAttendanceEnabled, useBillingEnabled, useCurrentRole, useTenant } from "@/context/TenantContext";
 import { useAttendanceOverview } from "@/hooks/use-attendance";
 import { canAccessRoute } from "@/lib/roles";
 import { dashboardApi } from "@/lib/api";
@@ -86,7 +86,8 @@ export default function Dashboard() {
   const SHOW_BILLING = useBillingEnabled();
   const schoolId = selectedTenant?.id as string;
   const academicYears = useAcademicYears(schoolId);
-  const canSeeAttendance = canAccessRoute(useCurrentRole(), "/attendance");
+  const attendanceOn = useAttendanceEnabled();
+  const canSeeAttendance = attendanceOn && canAccessRoute(useCurrentRole(), "/attendance");
 
   const [yearSel, setYearSel] = useState(DEFAULT);
   const [termSel, setTermSel] = useState(NO_TERM);

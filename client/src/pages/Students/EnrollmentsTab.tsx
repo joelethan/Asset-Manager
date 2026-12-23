@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useStructure } from "@/context/StructureContext";
+import { useStructure, useStructureLoading } from "@/context/StructureContext";
 import { useSessionState } from "@/hooks/use-session-state";
 import { enrollmentsApi, type EnrolledClass } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
@@ -32,6 +32,7 @@ export function EnrollmentsTab({
   onEnrollStudents?: () => void;
 }) {
   const { structure } = useStructure();
+  const structureLoading = useStructureLoading(schoolId);
   const years = useMemo(() => [...((structure?.years ?? []) as any[])].sort((a, b) => +new Date(b.start_date) - +new Date(a.start_date)), [structure]);
   const classes = useMemo(
     () => [...((structure?.definitionsOptions ?? []) as any[])].filter((c) => !c.is_archived).sort((a, b) => a.ordinal - b.ordinal),
@@ -92,7 +93,7 @@ export function EnrollmentsTab({
           <div className="space-y-1.5">
             <Label htmlFor="en-year">Academic year</Label>
             <Select value={yearId} onValueChange={(v) => { setYearId(v); setShowLeavers(false); }}>
-              <SelectTrigger id="en-year"><SelectValue placeholder="Choose a year" /></SelectTrigger>
+              <SelectTrigger loading={structureLoading} id="en-year"><SelectValue placeholder="Choose a year" /></SelectTrigger>
               <SelectContent>
                 {years.map((y) => (
                   <SelectItem key={y.id} value={y.id}>
@@ -106,7 +107,7 @@ export function EnrollmentsTab({
           <div className="space-y-1.5">
             <Label htmlFor="en-class">Class</Label>
             <Select value={classId} onValueChange={(v) => { setClassId(v); setShowLeavers(false); }}>
-              <SelectTrigger id="en-class"><SelectValue placeholder="Choose a class" /></SelectTrigger>
+              <SelectTrigger loading={structureLoading} id="en-class"><SelectValue placeholder="Choose a class" /></SelectTrigger>
               <SelectContent>
                 {classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
               </SelectContent>

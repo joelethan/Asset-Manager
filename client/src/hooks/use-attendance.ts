@@ -14,6 +14,8 @@ export interface Register {
   classId: string;
   className: string;
   date: string;
+  /** Changes whenever the register is saved; sent back on save so stale saves are refused */
+  version: string | null;
   yearId: string;
   term: { id: string; name: string };
   taken: { by: string | null; at: string; updatedBy: string | null; updatedAt: string | null } | null;
@@ -53,8 +55,14 @@ export function useRegister(schoolId?: string, classId?: string, date?: string) 
 export function useSaveRegister(schoolId?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: Parameters<typeof attendanceApi.saveRegister>[1]) =>
-      json<Register>(await attendanceApi.saveRegister(schoolId!, body), "Couldn't save the register."),
+    mutationFn: async (body: Parameters<typeof attendanceApi.saveRegister>[1]) => {
+      const res = await attendanceApi.saveRegister(schoolId!, body);
+      if (res.status === 409) {
+        // Someone else saved it since it was loaded: show theirs (the message says to redo yours)
+        qc.invalidateQueries({ queryKey: ["attendance", "register", schoolId, body.classId, body.date] });
+      }
+      return json<Register>(res, "Couldn't save the register.");
+    },
     onSuccess: (reg) => {
       qc.setQueryData(["attendance", "register", schoolId, reg.classId, reg.date], reg);
       // Reports and the dashboard now count this day

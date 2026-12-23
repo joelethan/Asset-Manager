@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, Circle, LogOut, Search, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -8,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { activityApi, type ActivitySessions, type ActivityUser, type FailedReason, type FailedSignIn, type SessionStatus } from "@/lib/api";
+import { activityApi, type ActivitySessions, type ActivityUser, type FailedReason, type FailedSignIn, type FailedRegistration, type RegistrationFailureReason, type SessionStatus } from "@/lib/api";
 import { errorMessage } from "@/lib/chat-stream";
 
 /** "2 h 15 min", "12 min", "under a minute" */
@@ -58,7 +59,7 @@ export default function PlatformActivity() {
 function UsersList({ onPick }: { onPick: (id: string) => void }) {
   const [search, setSearch] = useState("");
   const [school, setSchool] = useState("ALL");
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ["platform-activity-users"],
     queryFn: async (): Promise<ActivityUser[]> => {
       const res = await activityApi.users();
@@ -112,6 +113,7 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
       </Card>
 
       <RecentFailures />
+      <FailedRegistrations />
 
       <Card className="border-slate-200">
         <CardContent className="pt-6">
@@ -120,8 +122,9 @@ function UsersList({ onPick }: { onPick: (id: string) => void }) {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or email" className="pl-9" />
             </div>
+            <RefreshButton onRefresh={() => refetch()} refreshing={isRefetching} />
             <Select value={school} onValueChange={setSchool}>
-              <SelectTrigger className="sm:w-64">
+              <SelectTrigger loading={isLoading} className="sm:w-64">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -214,7 +217,7 @@ function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }
     await queryClient.invalidateQueries({ queryKey: ["platform-activity-sessions", userId] });
     await queryClient.invalidateQueries({ queryKey: ["platform-activity-users"] });
   };
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ["platform-activity-sessions", userId],
     queryFn: async (): Promise<ActivitySessions> => {
       const res = await activityApi.sessions(userId);
@@ -225,9 +228,12 @@ function UserSessions({ userId, onBack }: { userId: string; onBack: () => void }
   return (
     <Card className="border-slate-200">
       <CardContent className="pt-6">
-        <button type="button" onClick={onBack} className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
-          <ArrowLeft className="h-4 w-4" /> All people
-        </button>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+            <ArrowLeft className="h-4 w-4" /> All people
+          </button>
+          <RefreshButton onRefresh={() => refetch()} refreshing={isRefetching} />
+        </div>
         {isLoading ? (
           <div className="space-y-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
         ) : error ? (
@@ -371,6 +377,76 @@ function RecentFailures() {
           <span className="text-sm text-primary">{open ? "Hide" : "Show"}</span>
         </button>
         {open && <div className="mt-4">{rows.length ? <FailuresTable rows={rows.slice(0, 30)} showEmail /> : <p className="text-sm text-slate-500">None recorded.</p>}</div>}
+      </CardContent>
+    </Card>
+  );
+}
+
+const REGISTRATION_REASON: Record<RegistrationFailureReason, string> = {
+  REGISTER_EMAIL_TAKEN: "Email already registered",
+  REGISTER_INVALID: "Details rejected (validation or terms)",
+  REGISTER_ERROR: "Server error",
+};
+
+/** Latest failed registrations across Atom. A request that never reached the server isn't recorded. */
+function FailedRegistrations() {
+  const [open, setOpen] = useState(false);
+  const { data } = useQuery({
+    queryKey: ["platform-activity-failed-registrations"],
+    queryFn: async (): Promise<FailedRegistration[]> => {
+      const res = await activityApi.failedRegistrations();
+      return res.ok ? res.json() : [];
+    },
+    refetchInterval: 60_000,
+  });
+  const rows = data ?? [];
+  const today = rows.filter((r) => Date.now() - new Date(r.at).getTime() < 24 * 3600 * 1000).length;
+  const serverErrors = rows.some((r) => r.reason === "REGISTER_ERROR" && Date.now() - new Date(r.at).getTime() < 24 * 3600 * 1000);
+  return (
+    <Card className={serverErrors ? "border-red-200" : "border-slate-200"}>
+      <CardContent className="pt-6">
+        <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-3 text-left">
+          <span className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+            <ShieldAlert className={`h-4 w-4 ${serverErrors ? "text-red-600" : "text-slate-400"}`} />
+            Failed registrations: {today} in the last 24 hours
+            {serverErrors && <span className="rounded bg-red-50 px-1.5 text-xs font-medium text-red-700">server errors today</span>}
+          </span>
+          <span className="text-sm text-primary">{open ? "Hide" : "Show"}</span>
+        </button>
+        {open && (
+          <div className="mt-4">
+            {rows.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 pr-3 font-medium">When</th>
+                      <th className="py-2 pr-3 font-medium">Email tried</th>
+                      <th className="py-2 pr-3 font-medium">Why it failed</th>
+                      <th className="py-2 pr-3 font-medium">Device · location</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.slice(0, 30).map((f, i) => (
+                      <tr key={i} className="border-b border-slate-100 last:border-0">
+                        <td className="whitespace-nowrap py-2 pr-3 text-slate-600">{fmt(f.at)}</td>
+                        <td className="py-2 pr-3 text-slate-900">{f.email || <span className="text-slate-400">(none)</span>}</td>
+                        <td className="py-2 pr-3 text-slate-600">{REGISTRATION_REASON[f.reason] ?? f.reason}</td>
+                        <td className="py-2 pr-3 text-slate-600">
+                          {f.device}
+                          {f.location ? <span className="text-slate-400"> · {f.location}</span> : null}
+                          {f.ipAddress ? <div className="text-xs text-slate-400">{f.ipAddress}</div> : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">None recorded.</p>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
