@@ -185,7 +185,7 @@ const ClassroomResults: React.FC = () => {
                             rules={{ required: "Select academic year" }}
                             render={({ field }) => (
                                 <Select value={field.value} onValueChange={field.onChange}>
-                                    <SelectTrigger>
+                                    <SelectTrigger loading={schoolYears.isLoading}>
                                         <SelectValue placeholder="Select academic year" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -215,7 +215,7 @@ const ClassroomResults: React.FC = () => {
                             rules={{ required: "Select term" }}
                             render={({ field }) => (
                                 <Select value={field.value} onValueChange={field.onChange}>
-                                    <SelectTrigger>
+                                    <SelectTrigger loading={schoolYears.isLoading}>
                                         <SelectValue placeholder="Select term" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -240,7 +240,7 @@ const ClassroomResults: React.FC = () => {
                             rules={{ required: "Select classroom" }}
                             render={({ field }) => (
                                 <Select value={field.value} onValueChange={field.onChange}>
-                                    <SelectTrigger>
+                                    <SelectTrigger loading={schoolYears.isLoading}>
                                         <SelectValue placeholder="Select classroom" />
                                     </SelectTrigger>
                                     <SelectContent>

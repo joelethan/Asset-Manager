@@ -9,7 +9,7 @@ const NONE: any[] = [];
  * Loads it if it isn't loaded for this school yet. Years come newest first.
  */
 export function useSchoolYears<Y extends YearLike = YearLike & Record<string, any>, T extends TermLike = TermLike & Record<string, any>>(schoolId?: string | null) {
-  const { structure, structureSchoolId, fetchStructure, isLoading } = useStructure();
+  const { structure, structureSchoolId, fetchStructure, isLoading, error } = useStructure();
 
   useEffect(() => {
     if (schoolId && structureSchoolId !== schoolId) void fetchStructure(schoolId);
@@ -39,7 +39,8 @@ export function useSchoolYears<Y extends YearLike = YearLike & Record<string, an
     pickTerm,
     /** True once this school's structure is loaded (years may still be empty). */
     ready,
-    isLoading: !ready && (isLoading || !!schoolId),
+    /** Still loading (not after a failed load, so dropdowns never spin forever) */
+    isLoading: !ready && (isLoading || (!!schoolId && !error)),
   };
 }
 

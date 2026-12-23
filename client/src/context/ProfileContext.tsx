@@ -18,6 +18,8 @@ interface Profile {
     /** The school splits classes into streams (S1 East, S1 West) */
     usesStreams?: boolean;
     chatsEnabled?: boolean;
+    /** Attendance (daily registers) is on for this school; set by its School Admin */
+    attendanceEnabled?: boolean;
   }>;
   [key: string]: any;
 }

@@ -1,4 +1,5 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -98,7 +99,7 @@ export default function SupportTickets() {
               ))}
             </SelectContent>
           </Select>
-          {tickets.isFetching && tickets.data && <span className="text-sm text-slate-500">Refreshing…</span>}
+          <RefreshButton onRefresh={() => tickets.refetch()} refreshing={tickets.isRefetching} />
           {!isSupport && (
             <Button className="ml-auto" onClick={() => setCreating(true)}>
               <Plus className="mr-1 h-4 w-4" /> New ticket

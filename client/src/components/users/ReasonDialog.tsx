@@ -40,15 +40,21 @@ export function ReasonDialog({
     if (open) {
       setReason("");
       setTicket("");
+      setError(null);
     }
   }, [open]);
 
+  // A failure thrown by onConfirm is shown here: the page's own notice is hidden behind the dialog
+  const [error, setError] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
+    setError(null);
     try {
       const n = parseInt(ticket.replace(/\D/g, ""), 10);
       await onConfirm({ reason: reason.trim(), ...(n > 0 ? { ticketNumber: n } : {}) });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -78,6 +84,11 @@ export function ReasonDialog({
               <Label htmlFor="reason-ticket">Ticket number (optional)</Label>
               <Input id="reason-ticket" value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="e.g. 1042" />
             </div>
+          )}
+          {error && (
+            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </p>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>

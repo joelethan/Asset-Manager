@@ -171,7 +171,7 @@ export default function CreateAssessmentTab({ schoolId }: { schoolId: string }) 
                     rules={{ required: "Select academic year" }}
                     render={({ field }) => (
                       <Select value={field.value} onValueChange={field.onChange}>
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger loading={schoolYears.isLoading} className="w-full">
                           <SelectValue placeholder="Select academic year" />
                         </SelectTrigger>
                         <SelectContent>
@@ -203,7 +203,7 @@ export default function CreateAssessmentTab({ schoolId }: { schoolId: string }) 
                     rules={{ required: "Select term" }}
                     render={({ field }) => (
                       <Select value={field.value} onValueChange={field.onChange}>
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger loading={schoolYears.isLoading} className="w-full">
                           <SelectValue placeholder="Select term" />
                         </SelectTrigger>
                         <SelectContent>
@@ -252,7 +252,7 @@ export default function CreateAssessmentTab({ schoolId }: { schoolId: string }) 
                     rules={{ required: "Subject is required" }}
                     render={({ field }) => (
                       <Select value={field.value} onValueChange={field.onChange}>
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger loading={schoolYears.isLoading} className="w-full">
                           <SelectValue placeholder="Select a subject..." />
                         </SelectTrigger>
                         <SelectContent>

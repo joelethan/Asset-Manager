@@ -1,4 +1,5 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -104,6 +105,14 @@ export default function PlanUsage() {
 
   return (
     <AppLayout title="Plan & usage" description={`${school}'s Atom plan, this month's usage and message credits.`}>
+      {!loading && (
+        <div className="mb-2 flex justify-end">
+          <RefreshButton
+            onRefresh={() => Promise.all([sub.refetch(), usage.refetch(), credits.refetch()])}
+            refreshing={sub.isRefetching || usage.isRefetching || credits.isRefetching}
+          />
+        </div>
+      )}
       {loading ? (
         <div className="flex justify-center py-16">
           <Loader2 className="h-6 w-6 animate-spin text-slate-400" />

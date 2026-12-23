@@ -1,4 +1,5 @@
 import { useUrlTab } from "@/hooks/use-url-tab";
+import { RefreshButton } from "@/components/common/RefreshButton";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ReasonDialog } from "@/components/users/ReasonDialog";
 import { Badge } from "@/components/ui/badge";
@@ -172,10 +173,16 @@ export default function DeletedAccounts() {
             </CardTitle>
             <CardDescription>
               {tab === "schools"
-                ? "To delete a single user's account, use System Users → Staff."
+                ? "To delete a single user's account, use System Users → People."
                 : "Restore only after verifying the request (see the support ticket). After 6 months, accounts and schools are permanently closed and can no longer be restored."}
             </CardDescription>
-            <Input placeholder="Search..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs" />
+            <div className="flex flex-wrap items-center gap-2">
+              <Input placeholder="Search..." value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs" />
+              <RefreshButton
+                onRefresh={() => (tab === "schools" ? schools : tab === "users" ? deletedUsers : deletedSchools).refetch()}
+                refreshing={(tab === "schools" ? schools : tab === "users" ? deletedUsers : deletedSchools).isRefetching}
+              />
+            </div>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             <TabsContent value="schools" className="mt-0">

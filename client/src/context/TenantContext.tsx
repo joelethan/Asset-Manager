@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef } from "r
 import { useProfile } from "@/context/ProfileContext";
 import { queryClient } from "@/lib/queryClient";
 import { setActingSchoolId } from "@/lib/acting-school";
-import { billingEnabledFor } from "@/lib/features";
+import { attendanceEnabledFor, billingEnabledFor } from "@/lib/features";
 
 interface Tenant {
   id: string;
@@ -16,6 +16,8 @@ interface Tenant {
   usesStreams?: boolean;
   /** Staff chat ("My Chats") is on for this school; set by the School Admin */
   chatsEnabled?: boolean;
+  /** Attendance (daily registers) is on for this school; set by its School Admin */
+  attendanceEnabled?: boolean;
 }
 
 interface TenantContextType {
@@ -42,6 +44,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         billingEnabled: m.billingEnabled,
         usesStreams: m.usesStreams,
         chatsEnabled: m.chatsEnabled,
+        attendanceEnabled: m.attendanceEnabled,
       }));
       setTenants(derivedTenants);
       if (derivedTenants.length > 0 && !selectedTenant) {
@@ -55,6 +58,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           (fresh.billingEnabled !== selectedTenant.billingEnabled ||
             fresh.usesStreams !== selectedTenant.usesStreams ||
             fresh.chatsEnabled !== selectedTenant.chatsEnabled ||
+            fresh.attendanceEnabled !== selectedTenant.attendanceEnabled ||
             fresh.name !== selectedTenant.name ||
             fresh.institutionType !== selectedTenant.institutionType ||
             fresh.role !== selectedTenant.role)
@@ -110,4 +114,10 @@ export function useCurrentRole(): string | undefined {
 export function useBillingEnabled(): boolean {
   const { selectedTenant } = useTenant();
   return billingEnabledFor(selectedTenant);
+}
+
+/** Whether the selected school has attendance (daily registers) switched on. */
+export function useAttendanceEnabled(): boolean {
+  const { selectedTenant } = useTenant();
+  return attendanceEnabledFor(selectedTenant);
 }
